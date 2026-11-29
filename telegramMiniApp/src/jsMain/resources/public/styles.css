@@ -25,6 +25,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .error { background: #fff1ed; color: #923e2e; border-radius: 12px; padding: 12px; margin: 12px 0; line-height: 1.4; }
 .notice { background: #eef5eb; color: #315d3b; border-radius: 12px; padding: 12px; margin: 12px 0; line-height: 1.4; }
 .price { font-weight: 700; color: #285d43; }
+.search-highlight { background: #ffe08a; color: inherit; border-radius: 3px; padding: 0 2px; }
 .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
 input { font: inherit; width: 100%; border: 1px solid #d5ded6; border-radius: 10px; padding: 11px; }
+.hotel-search { margin-bottom: 12px; }
 small { color: #66776e; line-height: 1.4; }

@@ -29,7 +29,7 @@ class ApiException(val status: Int, message: String) : Exception(message)
 
 interface CustomerClient {
     val customerId: Long
-    suspend fun hotels(page: Int): HotelPage
+    suspend fun hotels(page: Int, query: String? = null): HotelPage
     suspend fun menu(id: Long): Menu
     suspend fun orders(): OrderPage
     suspend fun cancel(id: Long): Order
@@ -41,7 +41,10 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
     private val refreshLock = Mutex()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    override suspend fun hotels(page: Int): HotelPage = json.decodeFromString(request("/hotels?openOnly=true&page=$page&pageSize=20"))
+    override suspend fun hotels(page: Int, query: String?): HotelPage {
+        val search = query?.trim()?.takeIf { it.isNotEmpty() }?.let { "&q=${encodeQueryComponent(it)}" }.orEmpty()
+        return json.decodeFromString(request("/hotels?openOnly=true&page=$page&pageSize=20$search"))
+    }
     override suspend fun menu(id: Long): Menu = json.decodeFromString(request("/hotels/$id/menu"))
     override suspend fun orders(): OrderPage = json.decodeFromString(request("/orders?page=1&pageSize=50"))
     override suspend fun cancel(id: Long): Order = json.decodeFromString(request("/orders/$id/cancel", "POST"))
@@ -119,6 +122,8 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
         }
     }
 }
+
+private fun encodeQueryComponent(value: String): String = js("encodeURIComponent(value)") as String
 
 private val pendingJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private const val PENDING_ORDER_KEY = "namma-telegram-pending-order"

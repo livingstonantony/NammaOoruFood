@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import com.varabyte.kobweb.core.Page
 import dev.livin.nammaoorufood.miniapp.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.disabled
 import org.jetbrains.compose.web.dom.*
@@ -11,6 +12,29 @@ import org.jetbrains.compose.web.dom.*
 @Page
 @Composable
 fun HomePage() {
+    @Composable
+    fun HighlightMatches(text: String, query: String) {
+        val term = query.trim()
+        if (term.isEmpty()) {
+            Text(text)
+            return
+        }
+
+        var start = 0
+        while (start < text.length) {
+            val match = text.indexOf(term, startIndex = start, ignoreCase = true)
+            if (match < 0) {
+                Text(text.substring(start))
+                return
+            }
+            if (match > start) Text(text.substring(start, match))
+            Span(attrs = { classes("search-highlight") }) {
+                Text(text.substring(match, match + term.length))
+            }
+            start = match + term.length
+        }
+    }
+
     val scope = rememberCoroutineScope()
     val mockMode = remember { isLocalMockMode() }
     var api by remember { mutableStateOf<CustomerClient?>(null) }
@@ -19,6 +43,8 @@ fun HomePage() {
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var hotels by remember { mutableStateOf<List<Hotel>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchEdited by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(1) }
     var total by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Hotel?>(null) }
@@ -27,8 +53,8 @@ fun HomePage() {
     var note by remember { mutableStateOf("") }
     var pendingKey by remember { mutableStateOf<String?>(null) }
 
-    suspend fun loadHotels(client: CustomerClient, newPage: Int) {
-        val result = client.hotels(newPage)
+    suspend fun loadHotels(client: CustomerClient, newPage: Int, query: String? = null) {
+        val result = client.hotels(newPage, query)
         hotels = result.items
         page = result.page
         total = result.total
@@ -64,6 +90,18 @@ fun HomePage() {
         loading = false
     }
 
+    LaunchedEffect(searchQuery, searchEdited, loading, api) {
+        val client = api ?: return@LaunchedEffect
+        if (!searchEdited || loading) return@LaunchedEffect
+        delay(500)
+        busy = true
+        try {
+            showError { loadHotels(client, 1, searchQuery) }
+        } finally {
+            busy = false
+        }
+    }
+
     Main {
         Div(attrs = { classes("header") }) {
             Div {
@@ -91,18 +129,34 @@ fun HomePage() {
                         if (busy) disabled()
                         onClick {
                             busy = true
-                            scope.launch { showError { loadHotels(client, page) }; busy = false }
+                            scope.launch {
+                                showError { loadHotels(client, page, searchQuery) }
+                                busy = false
+                            }
                         }
                     }) { Text("Refresh") }
                 }
-                if (hotels.isEmpty()) P(attrs = { classes("card", "muted") }) { Text("No hotels are open right now.") }
+                TextInput(attrs = {
+                    classes("hotel-search")
+                    attr("placeholder", "Search hotels by name or address")
+                    attr("aria-label", "Search hotels by name or address")
+                    value(searchQuery)
+                    onInput {
+                        searchQuery = it.value
+                        searchEdited = true
+                        page = 1
+                    }
+                })
+                if (hotels.isEmpty()) P(attrs = { classes("card", "muted") }) {
+                    Text(if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.")
+                }
                 hotels.forEach { hotel ->
                     Div(attrs = { classes("card", "stack") }) {
                         Div(attrs = { classes("row") }) {
-                            H3 { Text(hotel.name) }
+                            H3 { HighlightMatches(hotel.name, searchQuery) }
                             Span(attrs = { classes("badge") }) { Text("Open") }
                         }
-                        P(attrs = { classes("muted") }) { Text(hotel.address) }
+                        P(attrs = { classes("muted") }) { HighlightMatches(hotel.address, searchQuery) }
                         hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
                         Button(attrs = {
                             classes("button", "secondary")
@@ -117,17 +171,18 @@ fun HomePage() {
                         }) { Text("View menu") }
                     }
                 }
+
                 Div(attrs = { classes("row") }) {
                     Button(attrs = {
                         classes("button", "secondary")
                         if (page <= 1 || busy) disabled()
-                        onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1) }; busy = false } }
+                        onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1, searchQuery) }; busy = false } }
                     }) { Text("Previous") }
                     Span(attrs = { classes("muted") }) { Text("Page $page") }
                     Button(attrs = {
                         classes("button", "secondary")
                         if (page * 20 >= total || busy) disabled()
-                        onClick { busy = true; scope.launch { showError { loadHotels(client, page + 1) }; busy = false } }
+                        onClick { busy = true; scope.launch { showError { loadHotels(client, page + 1, searchQuery) }; busy = false } }
                     }) { Text("Next") }
                 }
             } else {
@@ -163,6 +218,7 @@ fun HomePage() {
                         }
                     }
                 }
+
                 val lines = quantities.filterValues { it > 0 }.map { OrderLine(it.key, it.value) }
                 if (lines.isNotEmpty()) {
                     Div(attrs = { classes("card", "stack") }) {
@@ -210,11 +266,13 @@ fun HomePage() {
                                         busy = false
                                     }
                                 }
+
                             }
                         }) { Text(if (pendingKey == null) "Place order" else "Retry order") }
                     }
                 }
             }
+
         }
     }
 }

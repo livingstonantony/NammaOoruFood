@@ -31,9 +31,12 @@ class MockCustomerClient : CustomerClient {
     private val requests = mutableMapOf<String, Pair<PlaceOrder, Order>>()
     private var nextOrderId = 1L
 
-    override suspend fun hotels(page: Int): HotelPage {
+    override suspend fun hotels(page: Int, query: String?): HotelPage {
         if (page < 1) throw ApiException(400, "Invalid page.")
-        return HotelPage(hotels.drop((page - 1) * 20).take(20), page, 20, hotels.size)
+        val matchingHotels = query?.trim()?.takeIf { it.isNotEmpty() }?.let { term ->
+            hotels.filter { it.name.contains(term, ignoreCase = true) || it.address.contains(term, ignoreCase = true) }
+        } ?: hotels
+        return HotelPage(matchingHotels.drop((page - 1) * 20).take(20), page, 20, matchingHotels.size)
     }
 
     override suspend fun menu(id: Long): Menu =

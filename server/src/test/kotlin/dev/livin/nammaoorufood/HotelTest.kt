@@ -137,6 +137,25 @@ class HotelApiTest {
     }
 
     @Test
+    fun customerCanSearchHotelsByNameOrAddress() = testApplication {
+        val c = api()
+        val owner = c.token("owner", "owner12345")
+        val admin = c.token("admin", "admin12345")
+        val customer = c.token("customer", "customer12345")
+        val first = c.createApprovedHotel(owner, admin)
+        val second = c.send(
+            HttpMethod.Post, "/owner/hotels", owner,
+            HotelRequest("Village Kitchen", address = "Market Road"),
+        ).body<HotelDto>()
+        c.send(HttpMethod.Patch, "/admin/hotels/${second.id}/approval", admin, ApprovalRequest(ApprovalStatus.APPROVED))
+
+        val byName = c.send<Unit>(HttpMethod.Get, "/hotels?q=amma", customer).body<HotelPage>()
+        assertEquals(listOf(first.id), byName.items.map { it.id })
+        val byAddress = c.send<Unit>(HttpMethod.Get, "/hotels?q=market%20road", customer).body<HotelPage>()
+        assertEquals(listOf(second.id), byAddress.items.map { it.id })
+    }
+
+    @Test
     fun hotelIsOpenOnlyWithinHoursAndAcceptingOrders() = testApplication {
         val c = api()
         val owner = c.token("owner", "owner12345")
