@@ -44,12 +44,13 @@ fun HomePage() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = if (e is ApiException) e.message else "Could not reach the server. Please try again."
+            error = if (e is ApiException) e.message else "Could not reach the server. Please try again. $e"
         }
     }
 
     LaunchedEffect(Unit) {
         prepareTelegram()
+        println("Telegram init data: ${telegramInitData()}")
         showError {
             val client = if (mockMode) MockCustomerClient() else CustomerApi.connect(telegramInitData())
             api = client

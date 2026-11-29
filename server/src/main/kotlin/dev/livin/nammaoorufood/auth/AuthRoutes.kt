@@ -69,7 +69,9 @@ fun Route.authRoutes(auth: AuthService, telegram: TelegramInitDataVerifier? = nu
             }
             if (telegram != null) {
                 post("/telegram") {
-                    call.respond(auth.loginTelegram(telegram.verify(call.receive<TelegramLoginRequest>().initData)))
+                    val req = call.receive<TelegramLoginRequest>()
+                    println("Received Telegram login request: $req")
+                    call.respond(auth.loginTelegram(telegram.verify(req.initData)))
                 }
             }
             post("/refresh") {
