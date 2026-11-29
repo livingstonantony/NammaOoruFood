@@ -71,7 +71,7 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
 //            val config = json.decodeFromString<AppConfig>(send("/mini-app-config.json").requireSuccess())
 //            println("Config: $config")
 //            val base = config.apiBaseUrl.trim().trimEnd('/')
-            val base = "https://activation-past-gratuit-rarely.trycloudflare.com"
+            val base = "https://submission-installations-difficulty-visit.trycloudflare.com"
             println("API base URL: $base")
             val url = js("new URL(base || window.location.origin, window.location.origin)")
             val protocol = url.protocol as String
