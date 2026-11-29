@@ -5,10 +5,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.livin.nammaoorufood.auth.AuthState
@@ -17,6 +21,7 @@ import dev.livin.nammaoorufood.di.appModule
 import dev.livin.nammaoorufood.di.rememberPlatformServices
 import dev.livin.nammaoorufood.customer.ui.CustomerApp
 import dev.livin.nammaoorufood.network.Role
+import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.owner.ui.OwnerApp
 import dev.livin.nammaoorufood.admin.ui.AdminApp
 import dev.livin.nammaoorufood.ui.NammaTheme
@@ -48,14 +53,29 @@ private fun AuthGate(variant: AppVariant) {
         AuthState.Initializing -> SplashScreen()
         AuthState.Unauthenticated -> LoginScreen(variant = variant, notice = logoutNotice)
         is AuthState.ReauthenticationRequired -> LoginScreen(variant = variant, notice = s.reason)
-        is AuthState.Authenticated ->
-            if (s.user.role != variant.role) WrongAppScreen(variant, s.user.role, session)
-            else when (s.user.role) {
-                Role.CUSTOMER -> CustomerApp(s.user, session)
-                Role.HOTEL_OWNER -> OwnerApp(s.user, session)
-                Role.ADMIN -> AdminApp(s.user, session)
-            }
+        is AuthState.Authenticated -> AuthenticatedContent(s.user, variant, session)
     }
+}
+
+@Composable
+private fun AuthenticatedContent(user: UserDto, variant: AppVariant, session: SessionManager) {
+    val sessionOwner = remember(user.id) { SessionViewModelStoreOwner() }
+    DisposableEffect(sessionOwner) {
+        onDispose { sessionOwner.viewModelStore.clear() }
+    }
+
+    CompositionLocalProvider(LocalViewModelStoreOwner provides sessionOwner) {
+        if (user.role != variant.role) WrongAppScreen(variant, user.role, session)
+        else when (user.role) {
+            Role.CUSTOMER -> CustomerApp(user, session)
+            Role.HOTEL_OWNER -> OwnerApp(user, session)
+            Role.ADMIN -> AdminApp(user, session)
+        }
+    }
+}
+
+private class SessionViewModelStoreOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
 }
 
 @Composable
