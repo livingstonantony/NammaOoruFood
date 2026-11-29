@@ -4,7 +4,6 @@ import androidx.compose.runtime.*
 import com.varabyte.kobweb.core.Page
 import dev.livin.nammaoorufood.miniapp.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.disabled
 import org.jetbrains.compose.web.dom.*
@@ -27,8 +26,6 @@ fun HomePage() {
     var quantities by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
     var note by remember { mutableStateOf("") }
     var pendingKey by remember { mutableStateOf<String?>(null) }
-    var orders by remember { mutableStateOf<List<Order>>(emptyList()) }
-    var showOrders by remember { mutableStateOf(false) }
 
     suspend fun loadHotels(client: CustomerClient, newPage: Int) {
         val result = client.hotels(newPage)
@@ -60,33 +57,18 @@ fun HomePage() {
                 quantities = pending.request.items.associate { it.foodItemId to it.quantity }
                 note = pending.request.note.orEmpty()
                 pendingKey = pending.key
-                notice = "An order is awaiting confirmation. Retry it or check My orders."
+                notice = "An order is awaiting confirmation. Retry the same order to confirm its status."
             }
             loadHotels(client, 1)
-            orders = client.orders().items
         }
         loading = false
-    }
-
-    LaunchedEffect(api) {
-        val client = api ?: return@LaunchedEffect
-        while (true) {
-            delay(5000)
-            try {
-                orders = client.orders().items
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                error = "Could not refresh orders. Check your connection."
-            }
-        }
     }
 
     Main {
         Div(attrs = { classes("header") }) {
             Div {
                 Div(attrs = { classes("brand") }) { Text("Namma Ooru Food") }
-                H1 { Text(if (showOrders) "Your orders" else selected?.name ?: "Find your food") }
+                H1 { Text(selected?.name ?: "Find your food") }
                 P(attrs = { classes("muted") }) { Text("Local favourites, ready for pickup.") }
             }
         }
@@ -101,53 +83,7 @@ fun HomePage() {
             P(attrs = { classes("muted") }) { Text("Please reopen the Mini App from your bot and try again.") }
         } else {
             val client = api!!
-            Div(attrs = { classes("tabs") }) {
-                Button(attrs = {
-                    classes("button")
-                    if (showOrders) classes("secondary")
-                    onClick { showOrders = false; notice = null }
-                }) { Text("Hotels") }
-                Button(attrs = {
-                    classes("button")
-                    if (!showOrders) classes("secondary")
-                    onClick {
-                        showOrders = true
-                        notice = null
-                        scope.launch { showError { orders = client.orders().items } }
-                    }
-                }) { Text("My orders") }
-            }
-            if (showOrders) {
-                P(attrs = { classes("muted") }) {
-                    Text(if (mockMode) "Sample orders are kept until this page is reloaded." else "Recent orders update every 5 seconds. Start the bot chat for status messages.")
-                }
-                if (orders.isEmpty()) Div(attrs = { classes("card") }) { Text("No orders yet.") }
-                orders.forEach { order ->
-                    Div(attrs = { classes("card", "stack") }) {
-                        Div(attrs = { classes("row") }) {
-                            H3 { Text("${order.hotelName} · #${order.id}") }
-                            Span(attrs = { classes("badge") }) { Text(order.status.replace('_', ' ')) }
-                        }
-                        P(attrs = { classes("muted") }) { Text("₹${order.total} · Pay at pickup") }
-                        order.pickupToken?.let { token -> P { Text("Pickup token: $token") } }
-                        if (order.status == "PLACED") Button(attrs = {
-                            classes("button", "danger")
-                            if (busy) disabled()
-                            onClick {
-                                busy = true
-                                scope.launch {
-                                    showError {
-                                        client.cancel(order.id)
-                                        orders = client.orders().items
-                                        notice = "Order #${order.id} cancelled."
-                                    }
-                                    busy = false
-                                }
-                            }
-                        }) { Text("Cancel order") }
-                    }
-                }
-            } else if (selected == null) {
+            if (selected == null) {
                 Div(attrs = { classes("section-title") }) {
                     H2 { Text("Open hotels") }
                     Button(attrs = {
@@ -242,7 +178,7 @@ fun HomePage() {
                             onInput { note = it.value }
                         })
                         Small { Text("The hotel confirms availability and the final total when you place the order.") }
-                        if (pendingKey != null) Small { Text("The result is uncertain. Retry this same order before changing it; you can also check My orders.") }
+                        if (pendingKey != null) Small { Text("The result is uncertain. Retry this same order; do not create a new order.") }
                         Button(attrs = {
                             classes("button", "wide")
                             if (busy) disabled()
@@ -261,8 +197,7 @@ fun HomePage() {
                                         quantities = emptyMap()
                                         selected = null
                                         notice = "Order #${order.id} placed. Total: ₹${order.total}. Pay at pickup."
-                                        showOrders = true
-                                        showError { orders = client.orders().items }
+                                        if (!mockMode) closeTelegramMiniApp()
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {

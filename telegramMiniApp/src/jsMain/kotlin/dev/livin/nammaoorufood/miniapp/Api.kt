@@ -65,13 +65,8 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
         suspend fun connect(initData: String): CustomerApi {
-//            val initData = "query_id=AAEnWEMhBAAAACdYQyGJryT6&user=%7B%22id%22%3A9147996199%2C%22first_name%22%3A%22Livingston%22%2C%22last_name%22%3A%22Antony%22%2C%22language_code%22%3A%22en%22%2C%22allows_write_to_pm%22%3Atrue%2C%22photo_url%22%3A%22https%3A%5C%2F%5C%2Ft.me%5C%2Fi%5C%2Fuserpic%5C%2F320%5C%2FP5VZ1gEsVTQkYoaR_ppBMQ085n8xSeXyTKx53G1GKW42rwvgwSKaAN2PlxoQAhgx.svg%22%7D&auth_date=1795787202&signature=3YUWcxHUkdSm9ParTEqKZTdYHmw6Rcn-5cVjRuuErWpbi1lMCd7waug5pvzE2Ul_qwkEzFCJDDvLgY3LqN5gDw&hash=b146c9843d6a29ebd8a29fb6926a9b8f9b26db2feaa9ddc1be8fcc2d27642f45"
-//            if (initData.isBlank()) throw ApiException(0, "Open this app from Telegram to sign in.")
-
-//            val config = json.decodeFromString<AppConfig>(send("/mini-app-config.json").requireSuccess())
-//            println("Config: $config")
-//            val base = config.apiBaseUrl.trim().trimEnd('/')
-            val base = "https://submission-installations-difficulty-visit.trycloudflare.com"
+            if (initData.isBlank()) throw ApiException(0, "Open this app from Telegram to sign in.")
+            val base = Config.apiBaseUrl
             println("API base URL: $base")
             val url = js("new URL(base || window.location.origin, window.location.origin)")
             val protocol = url.protocol as String
