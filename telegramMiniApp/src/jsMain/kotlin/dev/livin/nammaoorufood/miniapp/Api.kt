@@ -15,7 +15,14 @@ import kotlin.js.Promise
 @Serializable data class InitRequest(val initData: String)
 @Serializable data class RefreshRequest(val refreshToken: String)
 @Serializable data class ApiError(val message: String)
-@Serializable data class Hotel(val id: Long, val name: String, val description: String? = null, val address: String, val isOpen: Boolean)
+@Serializable data class Hotel(
+    val id: Long,
+    val name: String,
+    val description: String? = null,
+    val address: String,
+    val isOpen: Boolean,
+    val imageUrl: String? = null,
+)
 @Serializable data class HotelPage(val items: List<Hotel>, val page: Int, val pageSize: Int, val total: Int)
 @Serializable data class FoodItem(val id: Long, val name: String, val description: String? = null, val price: String, val quantityAvailable: Int? = null)
 @Serializable data class Menu(val items: List<FoodItem>)

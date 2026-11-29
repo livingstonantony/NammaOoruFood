@@ -9,6 +9,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.like
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.batchInsert
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
@@ -73,7 +74,8 @@ class ExposedHotelRepository : HotelRepository {
             if (ownerId != null) add(HotelsTable.ownerId eq ownerId)
             if (!query.isNullOrBlank()) {
                 val escaped = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                add(HotelsTable.name like "%$escaped%")
+                val pattern = "%$escaped%"
+                add((HotelsTable.name like pattern) or (HotelsTable.address like pattern))
             }
         }
         val queryRows = HotelsTable.selectAll().apply {

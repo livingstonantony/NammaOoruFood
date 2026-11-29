@@ -152,6 +152,11 @@ fun HomePage() {
                 }
                 hotels.forEach { hotel ->
                     Div(attrs = { classes("card", "stack") }) {
+                        hotel.imageUrl?.takeIf { it.isNotBlank() }?.let { imageUrl ->
+                            Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = {
+                                classes("hotel-image")
+                            })
+                        }
                         Div(attrs = { classes("row") }) {
                             H3 { HighlightMatches(hotel.name, searchQuery) }
                             Span(attrs = { classes("badge") }) { Text("Open") }

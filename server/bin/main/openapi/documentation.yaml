@@ -32,7 +32,7 @@ paths:
   /api/imagekit/upload-auth:
     get:
       tags: [Owner]
-      summary: Obtain temporary ImageKit upload authentication | Hotel owner
+      summary: Obtain temporary ImageKit upload authentication | Hotel Owner
       responses:
         '200':
           description: Temporary upload credentials; the private key is never returned
@@ -158,6 +158,34 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /auth/telegram:
+    post:
+      tags: [Auth]
+      summary: Sign in with Telegram Mini App data | Public
+      description: Available when TELEGRAM_BOT_TOKEN is configured. Verifies raw Telegram initData and creates a separate customer account when necessary.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [initData]
+              properties:
+                initData:
+                  type: string
+                  maxLength: 8192
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /auth/refresh:
     post:
       tags: [Auth]
@@ -212,13 +240,14 @@ paths:
     get:
       tags: [Hotels]
       summary: List approved hotels | Authenticated User
-      description: Retrieves a paginated list of approved hotels. Optional text search and open-status filter.
+      description: Retrieves a paginated list of approved hotels. Optional case-insensitive substring search matches a hotel when the query appears in either its name or address.
       parameters:
         - name: q
           in: query
-          description: Search term for hotel name or description
+          description: Optional case-insensitive substring. A hotel is returned when this text matches either its name or address; both fields do not need to match.
           schema:
             type: string
+            example: Market
         - name: openOnly
           in: query
           description: Filter for currently open hotels
@@ -1117,6 +1146,7 @@ components:
           example: 1
         username:
           type: string
+          nullable: true
           example: "john_customer"
         displayName:
           type: string
@@ -1596,6 +1626,7 @@ components:
           example: 5
         username:
           type: string
+          nullable: true
           example: "john_customer"
         displayName:
           type: string

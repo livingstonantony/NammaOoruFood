@@ -45,7 +45,7 @@ class HotelApiTest {
     private fun config() = AppConfig.fromEnv(
         System.getenv() + mapOf(
             "APP_ENV" to "test",
-            "DB_URL" to "jdbc:mysql://localhost:3306/nammaoorufood_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC",
+            "DB_URL" to testDatabaseUrl(),
             "LOGIN_RATE_LIMIT_PER_MINUTE" to "1000",
         ),
     )
@@ -53,10 +53,11 @@ class HotelApiTest {
     @BeforeTest
     fun cleanDb() {
         val c = config().database
+        dev.livin.nammaoorufood.database.DatabaseFactory.migrate(c)
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "pickup_tokens", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "pickup_tokens", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
@@ -133,6 +134,25 @@ class HotelApiTest {
         c.send(HttpMethod.Patch, "/admin/hotels/${hotel.id}/approval", admin, ApprovalRequest(ApprovalStatus.APPROVED))
         assertEquals(1, c.send<Unit>(HttpMethod.Get, "/hotels", customer).body<HotelPage>().total)
         assertEquals(HttpStatusCode.OK, c.send(HttpMethod.Patch, "/owner/hotels/${hotel.id}/accepting-orders", owner, AcceptingOrdersRequest(true)).status)
+    }
+
+    @Test
+    fun customerCanSearchHotelsByNameOrAddress() = testApplication {
+        val c = api()
+        val owner = c.token("owner", "owner12345")
+        val admin = c.token("admin", "admin12345")
+        val customer = c.token("customer", "customer12345")
+        val first = c.createApprovedHotel(owner, admin)
+        val second = c.send(
+            HttpMethod.Post, "/owner/hotels", owner,
+            HotelRequest("Village Kitchen", address = "Market Road"),
+        ).body<HotelDto>()
+        c.send(HttpMethod.Patch, "/admin/hotels/${second.id}/approval", admin, ApprovalRequest(ApprovalStatus.APPROVED))
+
+        val byName = c.send<Unit>(HttpMethod.Get, "/hotels?q=amma", customer).body<HotelPage>()
+        assertEquals(listOf(first.id), byName.items.map { it.id })
+        val byAddress = c.send<Unit>(HttpMethod.Get, "/hotels?q=market%20road", customer).body<HotelPage>()
+        assertEquals(listOf(second.id), byAddress.items.map { it.id })
     }
 
     @Test
