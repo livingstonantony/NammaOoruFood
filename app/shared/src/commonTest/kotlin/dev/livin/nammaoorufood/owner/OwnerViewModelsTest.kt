@@ -18,8 +18,12 @@ class FakeOwner : OwnerRepository {
     var orders: ApiResult<OrderPage> = ApiResult.Success(OrderPage(listOf(anOrder(5)), 1, 50, 1))
     var action: ApiResult<OrderDto> = ApiResult.Success(anOrder(5, OrderStatus.ACCEPTED))
     var menu: ApiResult<MenuResponse> = ApiResult.Success(MenuResponse(emptyList(), listOf(food(1), food(2))))
+    var report: ApiResult<OwnerSalesReportDto> = ApiResult.Success(
+        OwnerSalesReportDto("2026-01-01", "2026-01-01", "2026-01-01", 1767225600000L, "0.00", 0, "0.00", emptyList(), emptyList()),
+    )
     var itemResult: ApiResult<FoodItemDto> = ApiResult.Success(food(1))
     val calls = mutableListOf<String>()
+    val salesReportRequests = mutableListOf<Triple<String, String?, String?>>()
     val requestedStatuses = mutableListOf<Set<OrderStatus>>()
     var hoursSent: List<OperatingHourDto>? = null
     var clearQuantityRequested = false
@@ -33,6 +37,10 @@ class FakeOwner : OwnerRepository {
         return ApiResult.Success(aHotel(id).copy(acceptingOrders = accepting))
     }
     override suspend fun dashboard() = ApiResult.Success(OwnerDashboardDto("100.00", 1, 0, 2, 3, 4, 5))
+    override suspend fun salesReport(period: String, from: String?, to: String?): ApiResult<OwnerSalesReportDto> {
+        salesReportRequests += Triple(period, from, to)
+        return report
+    }
     override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>): ApiResult<OrderPage> { requestedStatuses += statuses; return orders }
     override suspend fun accept(orderId: Long): ApiResult<OrderDto> { calls += "accept$orderId"; return action }
     override suspend fun reject(orderId: Long): ApiResult<OrderDto> { calls += "reject$orderId"; return action }

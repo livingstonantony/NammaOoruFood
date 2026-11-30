@@ -17,6 +17,7 @@ interface OwnerRepository {
     suspend fun setHours(id: Long, hours: List<OperatingHourDto>): ApiResult<HotelDto>
     suspend fun setAcceptingOrders(id: Long, accepting: Boolean): ApiResult<HotelDto>
     suspend fun dashboard(): ApiResult<OwnerDashboardDto>
+    suspend fun salesReport(period: String, from: String? = null, to: String? = null): ApiResult<OwnerSalesReportDto>
     suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>): ApiResult<OrderPage>
     suspend fun accept(orderId: Long): ApiResult<OrderDto>
     suspend fun reject(orderId: Long): ApiResult<OrderDto>
@@ -57,6 +58,13 @@ class KtorOwnerRepository(private val client: HttpClient) : OwnerRepository {
         send<HotelDto>(HttpMethod.Patch, "owner/hotels/$id/accepting-orders", AcceptingOrdersRequest(accepting))
 
     override suspend fun dashboard() = send<OwnerDashboardDto>(HttpMethod.Get, "owner/dashboard")
+
+    override suspend fun salesReport(period: String, from: String?, to: String?) = client.apiCall<OwnerSalesReportDto> {
+        url.path("owner/sales-report")
+        parameter("period", period)
+        from?.let { parameter("from", it) }
+        to?.let { parameter("to", it) }
+    }
 
     override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>) = client.apiCall<OrderPage> {
         url.path("owner/orders")

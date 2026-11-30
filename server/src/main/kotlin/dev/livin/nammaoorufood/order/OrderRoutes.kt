@@ -47,6 +47,10 @@ fun Route.orderRoutes(service: OrderService) {
                 call.respond(service.ownerOrders(call.principalOrThrow(), hotelId, statuses, q["page"]?.toIntOrNull() ?: 1, q["pageSize"]?.toIntOrNull() ?: 50))
             }
             get("/dashboard") { call.respond(service.dashboard(call.principalOrThrow())) }
+            get("/sales-report") {
+                val q = call.request.queryParameters
+                call.respond(service.salesReport(call.principalOrThrow(), q["period"], q["from"], q["to"]))
+            }
         }
     }
 }

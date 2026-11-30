@@ -14,6 +14,25 @@ data class OwnerDashboardDto(
 )
 
 @Serializable
+data class OwnerSalesReportDto(
+    val from: String,
+    val to: String,
+    val today: String,
+    val todayEpochMillis: Long,
+    val totalSales: String,
+    val completedOrderCount: Int,
+    val averageOrderValue: String,
+    val dailySales: List<OwnerDailySalesDto>,
+    val bestSellingItems: List<OwnerBestSellingItemDto>,
+)
+
+@Serializable
+data class OwnerDailySalesDto(val date: String, val sales: String)
+
+@Serializable
+data class OwnerBestSellingItemDto(val name: String, val quantitySold: Long, val sales: String)
+
+@Serializable
 data class HotelRequest(val name: String, val description: String? = null, val address: String, val phone: String? = null, val imageUrl: String? = null)
 
 @Serializable

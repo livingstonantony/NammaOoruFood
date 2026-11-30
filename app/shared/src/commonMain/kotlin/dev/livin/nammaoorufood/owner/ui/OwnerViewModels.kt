@@ -132,10 +132,32 @@ class OwnerHotelViewModel(
 
 // ---- Dashboard ----
 
-data class OwnerDashboardState(val dashboard: Load<OwnerDashboardDto> = Load.Loading)
+enum class OwnerSalesPeriod(val title: String, val queryValue: String) {
+    TODAY("Today", "today"),
+    THIS_WEEK("This Week", "week"),
+    THIS_MONTH("This Month", "month"),
+    CUSTOM("Custom Date", "custom"),
+}
+
+data class OwnerDashboardState(
+    val dashboard: Load<OwnerDashboardDto> = Load.Loading,
+    val salesReport: Load<OwnerSalesReportDto> = Load.Loading,
+    val isSalesReportRefreshing: Boolean = false,
+    val salesReportRefreshError: String? = null,
+    val salesPeriod: OwnerSalesPeriod = OwnerSalesPeriod.TODAY,
+    val today: String? = null,
+    val todayEpochMillis: Long? = null,
+    val customFrom: String = "",
+    val customTo: String = "",
+    val customRangeError: String? = null,
+)
 
 sealed interface OwnerDashboardIntent {
     data object Refresh : OwnerDashboardIntent
+    data object RefreshDashboard : OwnerDashboardIntent
+    data class SelectSalesPeriod(val period: OwnerSalesPeriod) : OwnerDashboardIntent
+    data class SetCustomSalesRange(val from: String? = null, val to: String? = null) : OwnerDashboardIntent
+    data object ApplyCustomSalesRange : OwnerDashboardIntent
 }
 
 class OwnerDashboardViewModel(
@@ -144,13 +166,14 @@ class OwnerDashboardViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(OwnerDashboardState())
     val state: StateFlow<OwnerDashboardState> = _state.asStateFlow()
+    private var salesReportRequest = 0
 
     init {
         refresh()
         eventBus.events
             .onEach { event ->
-                if (event.type == "ORDER_UPDATED" || event.type == "HOTEL_UPDATED") {
-                    refresh()
+                if (event.type == "ORDER_UPDATED") {
+                    refreshDashboard()
                 }
             }
             .launchIn(viewModelScope)
@@ -159,13 +182,132 @@ class OwnerDashboardViewModel(
     fun onIntent(intent: OwnerDashboardIntent) {
         when (intent) {
             OwnerDashboardIntent.Refresh -> refresh()
+            OwnerDashboardIntent.RefreshDashboard -> refreshDashboard()
+            is OwnerDashboardIntent.SelectSalesPeriod -> selectSalesPeriod(intent.period)
+            is OwnerDashboardIntent.SetCustomSalesRange -> setCustomSalesRange(intent.from, intent.to)
+            OwnerDashboardIntent.ApplyCustomSalesRange -> applyCustomSalesRange()
         }
     }
 
     private fun refresh() {
+        refreshDashboard()
+        val state = _state.value
+        if (state.salesPeriod == OwnerSalesPeriod.CUSTOM && state.today != null) {
+            loadSalesReport(
+                OwnerSalesPeriod.CUSTOM,
+                state.customFrom.ifBlank { state.today },
+                state.customTo.ifBlank { state.today },
+                keepCurrent = true,
+            )
+        } else {
+            loadSalesReport(
+                if (state.salesPeriod == OwnerSalesPeriod.CUSTOM) OwnerSalesPeriod.TODAY else state.salesPeriod,
+                keepCurrent = true,
+            )
+        }
+    }
+
+    private fun refreshDashboard() {
         viewModelScope.launch {
             val r = repo.dashboard()
-            _state.update { if (r is ApiResult.Success || it.dashboard !is Load.Success) OwnerDashboardState(r.toLoad()) else it }
+            _state.update { if (r is ApiResult.Success || it.dashboard !is Load.Success) it.copy(dashboard = r.toLoad()) else it }
+        }
+    }
+
+    private fun selectSalesPeriod(period: OwnerSalesPeriod) {
+        val state = _state.value
+        if (period == OwnerSalesPeriod.CUSTOM) {
+            val today = state.today.orEmpty()
+            _state.update {
+                it.copy(
+                    salesPeriod = period,
+                    customFrom = it.customFrom.ifBlank { today },
+                    customTo = it.customTo.ifBlank { today },
+                    customRangeError = null,
+                )
+            }
+            if (today.isBlank()) loadSalesReport(OwnerSalesPeriod.TODAY)
+        } else {
+            _state.update { it.copy(salesPeriod = period, customRangeError = null) }
+            loadSalesReport(period)
+        }
+    }
+
+    private fun setCustomSalesRange(from: String?, to: String?) {
+        _state.update {
+            it.copy(
+                customFrom = from ?: it.customFrom,
+                customTo = to ?: it.customTo,
+                customRangeError = null,
+            )
+        }
+    }
+
+    private fun applyCustomSalesRange() {
+        val state = _state.value
+        val today = state.today
+        when {
+            today == null -> _state.update { it.copy(customRangeError = "Unable to determine today's date. Refresh and try again.") }
+            state.customFrom.isBlank() || state.customTo.isBlank() ->
+                _state.update { it.copy(customRangeError = "Choose both start and end dates.") }
+            state.customFrom > state.customTo ->
+                _state.update { it.copy(customRangeError = "End date must be on or after start date.") }
+            state.customFrom > today || state.customTo > today ->
+                _state.update { it.copy(customRangeError = "Future dates are not allowed.") }
+            else -> {
+                _state.update { it.copy(customRangeError = null) }
+                loadSalesReport(OwnerSalesPeriod.CUSTOM, state.customFrom, state.customTo)
+            }
+        }
+    }
+
+    private fun loadSalesReport(
+        period: OwnerSalesPeriod,
+        from: String? = null,
+        to: String? = null,
+        keepCurrent: Boolean = false,
+    ) {
+        val requestId = ++salesReportRequest
+        _state.update { state ->
+            if (keepCurrent && state.salesReport is Load.Success) {
+                state.copy(isSalesReportRefreshing = true, salesReportRefreshError = null)
+            } else {
+                state.copy(
+                    salesReport = Load.Loading,
+                    isSalesReportRefreshing = false,
+                    salesReportRefreshError = null,
+                )
+            }
+        }
+        viewModelScope.launch {
+            val result = repo.salesReport(period.queryValue, from, to)
+            _state.update { state ->
+                if (requestId != salesReportRequest) {
+                    state
+                } else if (result is ApiResult.Success) {
+                    state.copy(
+                        salesReport = Load.Success(result.value),
+                        isSalesReportRefreshing = false,
+                        salesReportRefreshError = null,
+                        today = result.value.today,
+                        todayEpochMillis = result.value.todayEpochMillis,
+                        customFrom = state.customFrom.ifBlank { result.value.today },
+                        customTo = state.customTo.ifBlank { result.value.today },
+                    )
+                } else {
+                    if (keepCurrent && state.salesReport is Load.Success) {
+                        state.copy(
+                            isSalesReportRefreshing = false,
+                            salesReportRefreshError = result.errorMessage(),
+                        )
+                    } else {
+                        state.copy(
+                            salesReport = result.toLoad(),
+                            isSalesReportRefreshing = false,
+                        )
+                    }
+                }
+            }
         }
     }
 }

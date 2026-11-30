@@ -16,10 +16,16 @@ import dev.livin.nammaoorufood.user.Role
 import dev.livin.nammaoorufood.websocket.ServerEventBus
 import dev.livin.nammaoorufood.telegram.TelegramOutbox
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Clock
-import java.time.ZonedDateTime
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 class OrderService(
     private val db: Database,
@@ -216,6 +222,69 @@ class OrderService(
             )
         }
     }
+
+    fun salesReport(p: UserPrincipal, period: String?, fromText: String?, toText: String?): OwnerSalesReport {
+        if (p.role != Role.HOTEL_OWNER) throw ForbiddenException()
+        val today = clock.instant().atZone(BUSINESS_ZONE).toLocalDate()
+        val (from, to) = when (period?.lowercase() ?: "today") {
+            "today" -> today to today
+            "week" -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to today
+            "month" -> today.withDayOfMonth(1) to today
+            "custom" -> {
+                val fromDate = parseReportDate(fromText, "from")
+                val toDate = parseReportDate(toText, "to")
+                fromDate to toDate
+            }
+            else -> throw ValidationException("Invalid sales report period")
+        }
+        if (to.isBefore(from)) throw ValidationException("'to' must not be before 'from'")
+        if (from.isAfter(today) || to.isAfter(today)) throw ValidationException("Future dates are not allowed")
+        if (ChronoUnit.DAYS.between(from, to) > 366) throw ValidationException("Date range must not exceed 366 days")
+
+        val start = from.atStartOfDay(BUSINESS_ZONE).toInstant()
+        val endExclusive = to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant()
+        return db.transaction { conn ->
+            val completedOrders = orders.completedOrderSalesForOwner(conn, p.userId, start, endExclusive)
+            val totalSales = completedOrders.fold(BigDecimal.ZERO) { total, order -> total + order.total }
+            val dailySales = completedOrders
+                .groupBy { it.completedAt.atZone(BUSINESS_ZONE).toLocalDate() }
+                .mapValues { (_, sales) -> sales.fold(BigDecimal.ZERO) { total, order -> total + order.total } }
+            val dailyRows = generateSequence(from) { date -> if (date == to) null else date.plusDays(1) }
+                .map { date ->
+                    OwnerDailySales(date.toString(), (dailySales[date] ?: BigDecimal.ZERO).moneyString())
+                }
+                .toList()
+            val bestSellingItems = orders.bestSellingItemsForOwner(conn, p.userId, start, endExclusive)
+                .map { OwnerBestSellingItem(it.name, it.quantitySold, it.sales.moneyString()) }
+
+            OwnerSalesReport(
+                from = from.toString(),
+                to = to.toString(),
+                today = today.toString(),
+                todayEpochMillis = today.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+                totalSales = totalSales.moneyString(),
+                completedOrderCount = completedOrders.size,
+                averageOrderValue = if (completedOrders.isEmpty()) {
+                    BigDecimal.ZERO.moneyString()
+                } else {
+                    totalSales.divide(BigDecimal.valueOf(completedOrders.size.toLong()), 2, RoundingMode.HALF_UP).toPlainString()
+                },
+                dailySales = dailyRows,
+                bestSellingItems = bestSellingItems,
+            )
+        }
+    }
+
+    private fun parseReportDate(value: String?, name: String): LocalDate {
+        if (value == null) throw ValidationException("'$name' date is required")
+        return try {
+            LocalDate.parse(value)
+        } catch (_: DateTimeParseException) {
+            throw ValidationException("'$name' must be a date in yyyy-MM-dd format")
+        }
+    }
+
+    private fun BigDecimal.moneyString(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     private companion object {
         const val MAX_QUANTITY = 20

@@ -5,7 +5,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.customer.data.Load
 import dev.livin.nammaoorufood.customer.ui.CenteredLoading
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.ui.graphics.vector.ImageVector
-import kotlinx.coroutines.delay
 
 enum class OwnerTab(val title: String, val icon: ImageVector) {
     Dashboard("Dashboard", Icons.Default.Dashboard),
@@ -56,13 +58,6 @@ private fun OwnerShell(user: UserDto, hotel: HotelDto, hotelVm: OwnerHotelViewMo
     val dashboardState by dashboardVm.state.collectAsStateWithLifecycle()
     val dashboard = (dashboardState.dashboard as? Load.Success)?.data
     val tabCounts = OrderTab.entries.associateWith { dashboard?.orderCount(it) ?: 0 }
-
-    LaunchedEffect(dashboardVm) {
-        while (true) {
-            delay(OWNER_POLL_MS)
-            dashboardVm.onIntent(OwnerDashboardIntent.Refresh)
-        }
-    }
 
     Scaffold(
         bottomBar = {
@@ -113,6 +108,7 @@ private fun OwnerShell(user: UserDto, hotel: HotelDto, hotelVm: OwnerHotelViewMo
                     OwnerTab.Orders -> OrdersBoardScreen(
                         koinViewModel(key = "${user.id}-owner-orders-${hotel.id}") { parametersOf(hotel.id) },
                         tabCounts,
+                        dashboardVm,
                     )
                     OwnerTab.Menu -> OwnerMenuScreen(koinViewModel(key = "${user.id}-owner-menu-${hotel.id}") { parametersOf(hotel.id) })
                     OwnerTab.Hotel -> HotelFormScreen(hotel, state.saving, state.message, hotelVm, session, Modifier)

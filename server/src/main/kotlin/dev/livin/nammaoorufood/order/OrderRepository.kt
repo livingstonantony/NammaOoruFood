@@ -44,6 +44,8 @@ interface OrderRepository {
     fun countForOwner(conn: Connection, ownerId: Long, hotelId: Long?, statuses: Collection<OrderStatus>): Int
     fun statusCountsForOwner(conn: Connection, ownerId: Long, since: Instant): Map<OrderStatus, Int>
     fun salesForOwner(conn: Connection, ownerId: Long, since: Instant): BigDecimal
+    fun completedOrderSalesForOwner(conn: Connection, ownerId: Long, from: Instant, to: Instant): List<CompletedOrderSale>
+    fun bestSellingItemsForOwner(conn: Connection, ownerId: Long, from: Instant, to: Instant): List<BestSellingItemSale>
 }
 
 private fun Instant.utc() = LocalDateTime.ofInstant(this, ZoneOffset.UTC)
@@ -200,6 +202,59 @@ class ExposedOrderRepository : OrderRepository {
                     (OrdersTable.updatedAt greaterEq since.utc())
             }
             .single()[OrdersTable.total.sum()] ?: BigDecimal.ZERO
+
+    override fun completedOrderSalesForOwner(
+        conn: Connection,
+        ownerId: Long,
+        from: Instant,
+        to: Instant,
+    ): List<CompletedOrderSale> {
+        val start = LocalDateTime.ofInstant(from, ZoneOffset.UTC)
+        val end = LocalDateTime.ofInstant(to, ZoneOffset.UTC)
+        return OrdersTable.innerJoin(HotelsTable, { OrdersTable.hotelId }, { HotelsTable.id })
+            .select(OrdersTable.total, OrdersTable.updatedAt)
+            .where {
+                (HotelsTable.ownerId eq ownerId) and
+                    (OrdersTable.status eq OrderStatus.COMPLETED) and
+                    (OrdersTable.updatedAt greaterEq start) and
+                    (OrdersTable.updatedAt less end)
+            }
+            .map { row ->
+                CompletedOrderSale(row[OrdersTable.updatedAt].toInstant(ZoneOffset.UTC), row[OrdersTable.total])
+            }
+    }
+
+    override fun bestSellingItemsForOwner(
+        conn: Connection,
+        ownerId: Long,
+        from: Instant,
+        to: Instant,
+    ): List<BestSellingItemSale> {
+        val start = LocalDateTime.ofInstant(from, ZoneOffset.UTC)
+        val end = LocalDateTime.ofInstant(to, ZoneOffset.UTC)
+        val quantitySum = OrderItemsTable.quantity.sum()
+        val salesSum = OrderItemsTable.lineTotal.sum()
+        return OrderItemsTable
+            .innerJoin(OrdersTable, { OrderItemsTable.orderId }, { OrdersTable.id })
+            .innerJoin(HotelsTable, { OrdersTable.hotelId }, { HotelsTable.id })
+            .select(OrderItemsTable.itemName, quantitySum, salesSum)
+            .where {
+                (HotelsTable.ownerId eq ownerId) and
+                    (OrdersTable.status eq OrderStatus.COMPLETED) and
+                    (OrdersTable.updatedAt greaterEq start) and
+                    (OrdersTable.updatedAt less end)
+            }
+            .groupBy(OrderItemsTable.itemName)
+            .orderBy(quantitySum, SortOrder.DESC)
+            .limit(5)
+            .map { row ->
+                BestSellingItemSale(
+                    row[OrderItemsTable.itemName],
+                    (row[quantitySum] ?: 0).toLong(),
+                    row[salesSum] ?: BigDecimal.ZERO,
+                )
+            }
+    }
 
     private fun ResultRow.toOrder(): Order {
         val orderId = this[OrdersTable.id]

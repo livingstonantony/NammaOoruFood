@@ -16,6 +16,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.sql.DriverManager
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import kotlin.test.*
 
 class OrderStateMachineTest {
@@ -221,5 +224,55 @@ class OwnerOrderTest {
         assertEquals(1, d.completedToday)
         assertEquals(1, d.rejectedToday)
         assertEquals(HttpStatusCode.Forbidden, f.c.send<Unit>(HttpMethod.Get, "/owner/dashboard", f.customer).status)
+    }
+
+    @Test
+    fun ownerSalesReportAggregatesCompletedOrdersAndRejectsFutureDates() = testApplication {
+        val f = fixture()
+        val completed = f.place(2)
+        val rejected = f.place(3)
+        f.act(f.owner, completed.id, "accept")
+        for (status in listOf(OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.COMPLETED)) {
+            f.status(f.owner, completed.id, status)
+        }
+        f.act(f.owner, rejected.id, "reject")
+
+        val today = LocalDate.now(BUSINESS_ZONE)
+        val custom = f.c.send<Unit>(
+            HttpMethod.Get,
+            "/owner/sales-report?period=custom&from=$today&to=$today",
+            f.owner,
+        ).body<OwnerSalesReport>()
+
+        assertEquals(today.toString(), custom.from)
+        assertEquals(today.toString(), custom.to)
+        assertEquals("30.00", custom.totalSales)
+        assertEquals(1, custom.completedOrderCount)
+        assertEquals("30.00", custom.averageOrderValue)
+        assertEquals(listOf(OwnerDailySales(today.toString(), "30.00")), custom.dailySales)
+        assertEquals(1, custom.bestSellingItems.size)
+        assertEquals("Parotta", custom.bestSellingItems.single().name)
+        assertEquals(2L, custom.bestSellingItems.single().quantitySold)
+
+        val week = f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=week", f.owner)
+            .body<OwnerSalesReport>()
+        assertEquals(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString(), week.from)
+        assertEquals(today.toString(), week.to)
+        val month = f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=month", f.owner)
+            .body<OwnerSalesReport>()
+        assertEquals(today.withDayOfMonth(1).toString(), month.from)
+        assertEquals(today.toString(), month.to)
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            f.c.send<Unit>(
+                HttpMethod.Get,
+                "/owner/sales-report?period=custom&from=$today&to=${today.plusDays(1)}",
+                f.owner,
+            ).status,
+        )
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=today", f.customer).status,
+        )
     }
 }
