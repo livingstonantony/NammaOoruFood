@@ -75,10 +75,35 @@ fun HomePage() {
     var page by remember { mutableIntStateOf(1) }
     var total by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Hotel?>(null) }
+    var cartHotelId by remember { mutableStateOf<Long?>(null) }
     var menu by remember { mutableStateOf<List<FoodItem>>(emptyList()) }
     var quantities by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
     var note by remember { mutableStateOf("") }
     var pendingKey by remember { mutableStateOf<String?>(null) }
+    var showLeaveConfirmation by remember { mutableStateOf(false) }
+    var countdownSeconds by remember { mutableStateOf<Int?>(null) }
+    var submittingOrder by remember { mutableStateOf(false) }
+
+    val requestLeave by rememberUpdatedState {
+        if (!showLeaveConfirmation && countdownSeconds == null && !submittingOrder) {
+            showLeaveConfirmation = true
+        }
+    }
+    val selectedOrderLines = quantities.filterValues { it > 0 }.map { OrderLine(it.key, it.value) }
+
+    DisposableEffect(selected != null) {
+        if (selected != null) {
+            val removeBrowserBackGuard = installOrderingBackGuard { requestLeave() }
+            showTelegramBackButton { requestLeave() }
+            onDispose {
+                removeBrowserBackGuard()
+                hideTelegramBackButton()
+            }
+        } else {
+            hideTelegramBackButton()
+            onDispose { }
+        }
+    }
 
     suspend fun loadHotels(client: CustomerClient, newPage: Int, query: String? = null) {
         val result = client.hotels(newPage, query)
@@ -105,6 +130,7 @@ fun HomePage() {
             api = client
             if (!mockMode) readPendingOrder(client.customerId)?.let { pending ->
                 selected = pending.hotel
+                cartHotelId = pending.hotel.id
                 menu = pending.menu
                 quantities = pending.request.items.associate { it.foodItemId to it.quantity }
                 note = pending.request.note.orEmpty()
@@ -125,6 +151,14 @@ fun HomePage() {
             showError { loadHotels(client, 1, searchQuery) }
         } finally {
             busy = false
+        }
+    }
+
+    LaunchedEffect(countdownSeconds) {
+        val seconds = countdownSeconds ?: return@LaunchedEffect
+        if (seconds > 0) {
+            delay(1_000)
+            countdownSeconds = seconds - 1
         }
     }
 
@@ -191,11 +225,19 @@ fun HomePage() {
                         hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
                         Button(attrs = {
                             classes("button", "secondary")
-                            if (busy) disabled()
+                            if (busy || (pendingKey != null && cartHotelId != hotel.id)) disabled()
                             onClick {
                                 busy = true
                                 scope.launch {
-                                    showError { menu = client.menu(hotel.id).items; selected = hotel; quantities = emptyMap(); note = "" }
+                                    showError {
+                                        menu = client.menu(hotel.id).items
+                                        if (cartHotelId != hotel.id) {
+                                            quantities = emptyMap()
+                                            note = ""
+                                        }
+                                        cartHotelId = hotel.id
+                                        selected = hotel
+                                    }
                                     busy = false
                                 }
                             }
@@ -217,11 +259,10 @@ fun HomePage() {
                     }) { Text("Next") }
                 }
             } else {
-                val hotel = selected!!
                 Button(attrs = {
                     classes("button", "secondary")
-                    if (busy || pendingKey != null) disabled()
-                    onClick { selected = null; quantities = emptyMap(); notice = null }
+                    if (busy || submittingOrder) disabled()
+                    onClick { requestLeave() }
                 }) { Text("← All hotels") }
                 Div(attrs = { classes("section-title") }) { H2 { Text("Menu") } }
                 if (menu.isEmpty()) P(attrs = { classes("card", "muted") }) { Text("No items are available right now.") }
@@ -255,11 +296,10 @@ fun HomePage() {
                     }
                 }
 
-                val lines = quantities.filterValues { it > 0 }.map { OrderLine(it.key, it.value) }
-                if (lines.isNotEmpty()) {
+                if (selectedOrderLines.isNotEmpty()) {
                     Div(attrs = { classes("card", "stack") }) {
                         H3 { Text("Your order") }
-                        P(attrs = { classes("muted") }) { Text("${lines.sumOf { it.quantity }} items · Pay at pickup") }
+                        P(attrs = { classes("muted") }) { Text("${selectedOrderLines.sumOf { it.quantity }} items · Pay at pickup") }
                         P(attrs = { classes("price") }) { Text("Estimated total: ₹${estimatedTotal(menu, quantities)}") }
                         TextInput(attrs = {
                             attr("placeholder", "Note for the hotel (optional)")
@@ -273,42 +313,131 @@ fun HomePage() {
                         if (pendingKey != null) Small { Text("The result is uncertain. Retry this same order; do not create a new order.") }
                         Button(attrs = {
                             classes("button", "wide")
-                            if (busy) disabled()
+                            if (busy || submittingOrder) disabled()
                             onClick {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        error = null
-                                        val key = pendingKey ?: newOrderKey()
-                                        val request = PlaceOrder(hotel.id, lines, note.trim().ifEmpty { null })
-                                        if (!mockMode) savePendingOrder(PendingOrder(client.customerId, hotel, menu, request, key))
-                                        pendingKey = key
-                                        val order = client.place(request, key)
-                                        if (!mockMode) clearPendingOrder()
-                                        pendingKey = null
-                                        quantities = emptyMap()
-                                        selected = null
-                                        notice = "Order #${order.id} placed. Total: ₹${order.total}. Pay at pickup."
-                                        if (!mockMode) closeTelegramMiniApp()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        if (e is ApiException && e.status in 400..499 && e.status != 408) {
-                                            if (!mockMode) clearPendingOrder()
-                                            pendingKey = null
-                                        }
-                                        error = if (e is ApiException) e.message else "Could not confirm your order. Retry the same order."
-                                    } finally {
-                                        busy = false
-                                    }
+                                if (!submittingOrder && countdownSeconds == null) {
+                                    countdownSeconds = 2
                                 }
-
                             }
                         }) { Text(if (pendingKey == null) "Place order" else "Retry order") }
                     }
                 }
             }
 
+        }
+
+        if (showLeaveConfirmation) {
+            Div(attrs = { classes("dialog-backdrop"); attr("role", "presentation") }) {
+                Div(attrs = {
+                    classes("confirmation-dialog")
+                    attr("role", "dialog")
+                    attr("aria-modal", "true")
+                    attr("aria-labelledby", "leave-dialog-title")
+                }) {
+                    H2(attrs = { attr("id", "leave-dialog-title") }) { Text("Leave This Page?") }
+                    P { Text("Are you sure you want to leave this page? Your current cart and order progress may be affected.") }
+                    Div(attrs = { classes("dialog-actions") }) {
+                        Button(attrs = {
+                            classes("button", "secondary")
+                            onClick { showLeaveConfirmation = false }
+                        }) { Text("Stay") }
+                        Button(attrs = {
+                            classes("button", "danger")
+                            onClick {
+                                showLeaveConfirmation = false
+                                selected = null
+                                if (pendingKey == null) notice = null
+                                leaveOrderingHistoryEntry()
+                            }
+                        }) { Text("Leave") }
+                    }
+                }
+            }
+        }
+
+        if (countdownSeconds != null) {
+            Div(attrs = { classes("dialog-backdrop"); attr("role", "presentation") }) {
+                Div(attrs = {
+                    classes("confirmation-dialog")
+                    attr("role", "dialog")
+                    attr("aria-modal", "true")
+                    attr("aria-labelledby", "order-confirm-title")
+                }) {
+                    H2(attrs = { attr("id", "order-confirm-title") }) { Text("Confirm Your Order") }
+                    P { Text("Review your order before placing it.") }
+                    Div(attrs = { classes("order-summary") }) {
+                        P { Text("Hotel: ${selected?.name.orEmpty()}") }
+                        selectedOrderLines.forEach { line ->
+                            val itemName = menu.firstOrNull { it.id == line.foodItemId }?.name ?: "Food item"
+                            P { Text("$itemName × ${line.quantity}") }
+                        }
+                        P(attrs = { classes("price") }) {
+                            Text("Total Amount: ₹${estimatedTotal(menu, quantities)}")
+                        }
+                    }
+                    Div(attrs = { classes("dialog-actions", "order-dialog-actions") }) {
+                        Button(attrs = {
+                            classes("button", "secondary")
+                            if (submittingOrder) disabled()
+                            onClick {
+                                if (!submittingOrder) countdownSeconds = null
+                            }
+                        }) { Text("Review Cart") }
+                        Button(attrs = {
+                            classes("button")
+                            if (countdownSeconds != 0 || submittingOrder) disabled()
+                            onClick {
+                                val orderHotel = selected
+                                val orderClient = api
+                                if (countdownSeconds == 0 && !submittingOrder && orderHotel != null && orderClient != null) {
+                                    submittingOrder = true
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            error = null
+                                            val key = pendingKey ?: newOrderKey()
+                                            val request = PlaceOrder(orderHotel.id, selectedOrderLines, note.trim().ifEmpty { null })
+                                            if (!mockMode) savePendingOrder(PendingOrder(orderClient.customerId, orderHotel, menu, request, key))
+                                            pendingKey = key
+                                            val order = orderClient.place(request, key)
+                                            if (!mockMode) clearPendingOrder()
+                                            pendingKey = null
+                                            quantities = emptyMap()
+                                            cartHotelId = null
+                                            selected = null
+                                            countdownSeconds = null
+                                            notice = "Order #${order.id} placed. Total: ₹${order.total}. Pay at pickup."
+                                            leaveOrderingHistoryEntry()
+                                            if (!mockMode) closeTelegramMiniApp()
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            if (e is ApiException && e.status in 400..499 && e.status != 408) {
+                                                if (!mockMode) clearPendingOrder()
+                                                pendingKey = null
+                                            }
+                                            countdownSeconds = null
+                                            error = if (e is ApiException) e.message else "Could not confirm your order. Retry the same order."
+                                        } finally {
+                                            submittingOrder = false
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            }
+                        }) {
+                            if (submittingOrder) {
+                                Span(attrs = { classes("loading-indicator"); attr("aria-hidden", "true") })
+                                Text("Placing order…")
+                            } else if (countdownSeconds != null) {
+                                Text("Place Order (${countdownSeconds}s)")
+                            } else {
+                                Text("Place Order")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

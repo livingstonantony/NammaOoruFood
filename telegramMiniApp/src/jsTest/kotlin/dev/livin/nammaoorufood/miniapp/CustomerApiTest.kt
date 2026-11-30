@@ -9,6 +9,41 @@ import kotlin.test.assertEquals
 
 class CustomerApiTest {
     @Test
+    fun telegramBackButtonUsesSingleRegisteredHandlerAndCanBeHidden() {
+        val originalTelegram = window.asDynamic().Telegram
+        val button = js(
+            """({
+                shown: false,
+                handler: null,
+                show: function() { this.shown = true; },
+                hide: function() { this.shown = false; },
+                onClick: function(handler) { this.handler = handler; },
+                offClick: function(handler) { if (this.handler === handler) this.handler = null; }
+            })"""
+        )
+        val webApp = js("({})")
+        webApp.BackButton = button
+        val telegram = js("({})")
+        telegram.WebApp = webApp
+        window.asDynamic().Telegram = telegram
+        var backCount = 0
+        val onBack: () -> Unit = { backCount++ }
+        try {
+            showTelegramBackButton(onBack)
+            assertEquals(true, button.shown as Boolean)
+            button.handler()
+            assertEquals(1, backCount)
+
+            hideTelegramBackButton()
+            assertEquals(false, button.shown as Boolean)
+            assertEquals(null, button.handler)
+        } finally {
+            hideTelegramBackButton()
+            window.asDynamic().Telegram = originalTelegram
+        }
+    }
+
+    @Test
     fun signsInWithTelegramDataAndRequestsHotelsFromConfiguredApi(): Promise<Unit> = MainScope().promise {
         val original = window.asDynamic().fetch
         val urls = mutableListOf<String>()

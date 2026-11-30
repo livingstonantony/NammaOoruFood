@@ -38,3 +38,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 input { font: inherit; width: 100%; border: 1px solid #d5ded6; border-radius: 10px; padding: 11px; }
 .hotel-search { margin-bottom: 12px; }
 small { color: #66776e; line-height: 1.4; }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 18px; background: #14221dcc; }
+.confirmation-dialog { width: min(100%, 440px); max-height: 90vh; overflow-y: auto; display: grid; gap: 14px; padding: 22px; border-radius: 18px; background: white; box-shadow: 0 16px 48px #10201840; }
+.confirmation-dialog > p { color: #66776e; line-height: 1.5; }
+.order-summary { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: #f7f6f2; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.order-dialog-actions { flex-wrap: nowrap; }
+.order-dialog-actions .button { flex: 1 1 0; min-width: 0; padding-inline: clamp(8px, 2.5vw, 15px); font-size: clamp(.75rem, 3.8vw, 1rem); white-space: nowrap; }
+.loading-indicator { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

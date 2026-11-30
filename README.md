@@ -88,10 +88,14 @@ or competing poller); the bot token is never included in those logs.
 
 ### Kobweb Telegram Mini App
 
-The `telegramMiniApp` module provides the pickup customer flow: open hotels, menus, a single-hotel cart, orders and
-order cancellation. It uses `POST /auth/telegram` and the existing customer APIs; pricing, stock and order transitions
-remain server-authoritative. The orders screen shows the most recent 50 orders and refreshes every five seconds.
-The estimated cart total can differ from the final server-calculated total.
+The `telegramMiniApp` module provides the pickup customer flow: open hotels, menus and a single-hotel cart. It uses
+`POST /auth/telegram` and the existing customer APIs; pricing, stock and order transitions remain server-authoritative.
+The Telegram Mini App's **My Orders** screen and order-history navigation are intentionally hidden at the user's
+request. Do not restore them unless the user explicitly asks. The estimated cart total can differ from the final
+server-calculated total.
+When a customer is viewing a menu, Telegram's BackButton, browser back navigation, and the in-app back action require
+confirmation; leaving the menu preserves the cart for returning to that hotel. Order submission requires a review
+dialog followed by a separate final confirmation; only the final action sends the existing order request.
 
 1. Build the production static site with `kobweb export --notty --layout static --path telegramMiniApp`. The output is
    `telegramMiniApp/.kobweb/site/`. This requires the Kobweb CLI; a development bundle can also be built with
@@ -108,8 +112,9 @@ The estimated cart total can differ from the final server-calculated total.
 
 Access and refresh tokens are held in memory only. An unconfirmed order and its idempotency key are kept in the
 current tab's session storage so a reload can retry the same request; they are cleared on success or a definitive
-client error. If Telegram discards the webview/session storage after an uncertain submission, check **My orders**
-before placing the order again. Bot chat messages require the customer to start the bot separately.
+client error. If Telegram discards the webview/session storage after an uncertain submission, verify the order through
+another available customer channel before placing it again. Bot chat messages require the customer to start the bot
+separately.
 
 For a UI preview without real ordering, run `kobweb run --notty --foreground --path telegramMiniApp`
 and open `http://localhost:8083/?mock=true` (or use the port configured in `telegramMiniApp/.kobweb/conf.yaml`).
