@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 data class OverviewState(
     val overview: Load<PlatformOverview> = Load.Loading,
@@ -25,14 +30,25 @@ data class OverviewState(
 )
 
 private val IsoDate = Regex("""\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])""")
+private const val INDIA_STANDARD_TIME_OFFSET_MILLIS = 19_800_000L
 
 /** Blank bounds mean "server default"; ISO dates compare correctly as strings. */
-fun validateDateRange(from: String, to: String): String? = when {
-    from.isNotBlank() && !IsoDate.matches(from.trim()) -> "Enter the start date as YYYY-MM-DD"
-    to.isNotBlank() && !IsoDate.matches(to.trim()) -> "Enter the end date as YYYY-MM-DD"
-    from.isNotBlank() && to.isNotBlank() && from.trim() > to.trim() -> "Start date must not be after end date"
-    else -> null
+fun validateDateRange(from: String, to: String, today: String = currentBusinessDate().toString()): String? {
+    val start = from.trim()
+    val end = to.trim()
+    return when {
+        start.isNotBlank() && !IsoDate.matches(start) -> "Enter the start date as YYYY-MM-DD"
+        end.isNotBlank() && !IsoDate.matches(end) -> "Enter the end date as YYYY-MM-DD"
+        start.isNotBlank() && start > today || end.isNotBlank() && end > today -> "Future dates are not allowed"
+        start.isNotBlank() && end.isNotBlank() && start > end -> "Start date must not be after end date"
+        else -> null
+    }
 }
+
+internal fun currentBusinessDate(): LocalDate =
+    Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds() + INDIA_STANDARD_TIME_OFFSET_MILLIS)
+        .toLocalDateTime(TimeZone.UTC)
+        .date
 
 sealed interface AdminOverviewIntent {
     data class SetRange(val from: String, val to: String) : AdminOverviewIntent

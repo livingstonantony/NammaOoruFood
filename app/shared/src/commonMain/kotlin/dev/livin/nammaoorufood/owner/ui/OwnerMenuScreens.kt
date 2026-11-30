@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.customer.data.Load
@@ -548,6 +549,7 @@ private fun HotelDetailsEditor(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun HotelHoursEditor(
     rows: List<HoursRow>,
     onRowsChange: (List<HoursRow>) -> Unit,
@@ -557,38 +559,129 @@ private fun HotelHoursEditor(
     onBack: () -> Unit,
     modifier: Modifier,
 ) {
+    var pickerTarget by remember { mutableStateOf<HotelTimePickerTarget?>(null) }
+
     Column(modifier.fillMaxSize()) {
         ScreenTitle("Operating hours", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("24-hour time, e.g. 18:00 to 23:00. Leave both blank for a closed day.", style = MaterialTheme.typography.bodyMedium)
+            Text("Choose 24-hour times. Leave both blank for a closed day.", style = MaterialTheme.typography.bodyMedium)
             rows.forEachIndexed { i, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(DAY_NAMES[i].take(3), Modifier.width(40.dp))
-                    OutlinedTextField(
-                        row.opens,
-                        { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(opens = value) }) },
-                        label = { Text("Opens") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        row.closes,
-                        { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(closes = value) }) },
-                        label = { Text("Closes") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.weight(1f),
-                    )
+                    OutlinedButton(
+                        onClick = { pickerTarget = HotelTimePickerTarget(i, HotelTimeField.OPEN) },
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text("Opens", style = MaterialTheme.typography.labelSmall)
+                            Text(row.opens.ifBlank { "Select time" }, maxLines = 1)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { pickerTarget = HotelTimePickerTarget(i, HotelTimeField.CLOSE) },
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text("Closes", style = MaterialTheme.typography.labelSmall)
+                            Text(row.closes.ifBlank { "Select time" }, maxLines = 1)
+                        }
+                    }
                 }
             }
             Button(onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(if (saving) "Saving…" else "Save hours")
             }
             message?.let { HotelFormMessage(it) }
+        }
+    }
+
+    pickerTarget?.let { target ->
+        val row = rows[target.index]
+        val currentTime = if (target.field == HotelTimeField.OPEN) row.opens else row.closes
+        val (initialHour, initialMinute) = parseHotelTime(currentTime)
+        key(target) {
+            val pickerState = rememberTimePickerState(
+                initialHour = initialHour,
+                initialMinute = initialMinute,
+                is24Hour = true,
+            )
+            HotelTimePickerDialog(
+                title = if (target.field == HotelTimeField.OPEN) "Opening time" else "Closing time",
+                currentTime = currentTime,
+                pickerState = pickerState,
+                onSet = {
+                    val time = "${pickerState.hour.toString().padStart(2, '0')}:${pickerState.minute.toString().padStart(2, '0')}"
+                    updateHotelTime(rows, target, time, onRowsChange)
+                    pickerTarget = null
+                },
+                onClear = {
+                    updateHotelTime(rows, target, "", onRowsChange)
+                    pickerTarget = null
+                },
+                onDismiss = { pickerTarget = null },
+            )
+        }
+    }
+}
+
+private enum class HotelTimeField { OPEN, CLOSE }
+
+private data class HotelTimePickerTarget(val index: Int, val field: HotelTimeField)
+
+private fun updateHotelTime(
+    rows: List<HoursRow>,
+    target: HotelTimePickerTarget,
+    value: String,
+    onRowsChange: (List<HoursRow>) -> Unit,
+) {
+    val updated = rows.toMutableList()
+    val row = updated[target.index]
+    updated[target.index] = when (target.field) {
+        HotelTimeField.OPEN -> row.copy(opens = value)
+        HotelTimeField.CLOSE -> row.copy(closes = value)
+    }
+    onRowsChange(updated)
+}
+
+private fun parseHotelTime(value: String): Pair<Int, Int> {
+    val parts = value.split(':')
+    val hour = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 } ?: 0
+    val minute = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 } ?: 0
+    return hour to minute
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HotelTimePickerDialog(
+    title: String,
+    currentTime: String,
+    pickerState: TimePickerState,
+    onSet: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
+            Column(
+                Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                TimePicker(state = pickerState)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (currentTime.isNotBlank()) {
+                        TextButton(onClick = onClear) { Text("Clear") }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Button(onClick = onSet) { Text("Set") }
+                }
+            }
         }
     }
 }

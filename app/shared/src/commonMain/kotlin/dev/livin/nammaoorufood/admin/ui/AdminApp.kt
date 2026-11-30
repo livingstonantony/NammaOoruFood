@@ -17,7 +17,12 @@ import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.customer.data.Load
 import dev.livin.nammaoorufood.customer.ui.*
 import dev.livin.nammaoorufood.network.*
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.launch
+import kotlin.time.Instant
 import org.koin.compose.viewmodel.koinViewModel
 
 enum class AdminTab(val title: String) { Overview("Overview"), Hotels("Hotels"), Customers("Customers"), Orders("Orders") }
@@ -69,72 +74,124 @@ private fun ErrorText(message: String?) {
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun OverviewScreen(vm: AdminOverviewViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
+    var pickerField by remember { mutableStateOf<OverviewDateField?>(null) }
+    val today = currentBusinessDate()
+    val todayEpochMillis = today.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
     when (val o = state.overview) {
         Load.Loading -> CenteredLoading()
         is Load.Error -> ErrorState(o.message) { vm.onIntent(AdminOverviewIntent.Refresh()) }
-        is Load.Success -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val d = o.data
-            item {
-                AppCard {
-                    Text("Report period", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        OutlinedTextField(
-                            state.from, { vm.onIntent(AdminOverviewIntent.SetRange(it, state.to)) },
-                            label = { Text("From (YYYY-MM-DD)") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            state.to, { vm.onIntent(AdminOverviewIntent.SetRange(state.from, it)) },
-                            label = { Text("To (YYYY-MM-DD)") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    state.rangeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    Button(onClick = { vm.onIntent(AdminOverviewIntent.ApplyRange) }, modifier = Modifier.padding(top = 8.dp)) { Text("Apply") }
-                }
-            }
-            item {
-                AppCard {
-                    Text("Total sales (${d.from} to ${d.to})", style = MaterialTheme.typography.titleMedium)
-                    Text("₹${d.totalSales}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Metric("Orders", d.ordersPlaced, Modifier.weight(1f))
-                    Metric("Completed", d.completedOrders, Modifier.weight(1f))
-                    Metric("Rejected", d.rejectedOrders, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Metric("Customers", d.totalCustomers, Modifier.weight(1f))
-                    Metric("Active", d.activeCustomers, Modifier.weight(1f))
-                    Metric("Hotels live", d.approvedHotels, Modifier.weight(1f))
-                    Metric("Pending hotels", d.pendingHotels, Modifier.weight(1f))
-                }
-            }
-            item { Text("Hotel-wise sales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            when (val s = state.sales) {
-                Load.Loading -> item { CenteredLoadingInline() }
-                is Load.Error -> item { ErrorText(s.message) }
-                is Load.Success ->
-                    if (s.data.rows.isEmpty()) item { EmptyState("No sales in this period") }
-                    else items(s.data.rows, key = { it.hotelId }) { r ->
-                        AppCard {
-                            Text(r.hotelName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Sales ₹${r.sales}", style = MaterialTheme.typography.bodyLarge)
-                            Text("${r.ordersPlaced} placed · ${r.completedOrders} completed · ${r.rejectedOrders} rejected", style = MaterialTheme.typography.bodyMedium)
+        is Load.Success -> {
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val d = o.data
+                item {
+                    AppCard {
+                        Text("Report period", style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            OutlinedButton(onClick = { pickerField = OverviewDateField.FROM }, modifier = Modifier.weight(1f)) {
+                                Text("From\n${state.from.ifBlank { "Any date" }}")
+                            }
+                            OutlinedButton(onClick = { pickerField = OverviewDateField.TO }, modifier = Modifier.weight(1f)) {
+                                Text("To\n${state.to.ifBlank { "Any date" }}")
+                            }
                         }
+                        if (state.from.isNotBlank() || state.to.isNotBlank()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    enabled = state.from.isNotBlank(),
+                                    onClick = { vm.onIntent(AdminOverviewIntent.SetRange("", state.to)) },
+                                ) { Text("Clear start") }
+                                TextButton(
+                                    enabled = state.to.isNotBlank(),
+                                    onClick = { vm.onIntent(AdminOverviewIntent.SetRange(state.from, "")) },
+                                ) { Text("Clear end") }
+                            }
+                        }
+                        state.rangeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        Button(onClick = { vm.onIntent(AdminOverviewIntent.ApplyRange) }, modifier = Modifier.padding(top = 8.dp)) { Text("Apply") }
                     }
+                }
+                item {
+                    AppCard {
+                        Text("Total sales (${d.from} to ${d.to})", style = MaterialTheme.typography.titleMedium)
+                        Text("₹${d.totalSales}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Metric("Orders", d.ordersPlaced, Modifier.weight(1f))
+                        Metric("Completed", d.completedOrders, Modifier.weight(1f))
+                        Metric("Rejected", d.rejectedOrders, Modifier.weight(1f))
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Metric("Customers", d.totalCustomers, Modifier.weight(1f))
+                        Metric("Active", d.activeCustomers, Modifier.weight(1f))
+                        Metric("Hotels live", d.approvedHotels, Modifier.weight(1f))
+                        Metric("Pending hotels", d.pendingHotels, Modifier.weight(1f))
+                    }
+                }
+                item { Text("Hotel-wise sales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+                when (val s = state.sales) {
+                    Load.Loading -> item { CenteredLoadingInline() }
+                    is Load.Error -> item { ErrorText(s.message) }
+                    is Load.Success ->
+                        if (s.data.rows.isEmpty()) item { EmptyState("No sales in this period") }
+                        else items(s.data.rows, key = { it.hotelId }) { r ->
+                            AppCard {
+                                Text(r.hotelName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Sales ₹${r.sales}", style = MaterialTheme.typography.bodyLarge)
+                                Text("${r.ordersPlaced} placed · ${r.completedOrders} completed · ${r.rejectedOrders} rejected", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                }
             }
         }
     }
+
+    val field = pickerField
+    if (field != null) {
+        val selectedDate = if (field == OverviewDateField.FROM) state.from else state.to
+        val initialDateMillis = if (selectedDate.isBlank()) {
+            todayEpochMillis
+        } else {
+            LocalDate.parse(selectedDate).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds().coerceAtMost(todayEpochMillis)
+        }
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDateMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayEpochMillis
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickerField = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.takeIf { it <= todayEpochMillis }?.let { selectedMillis ->
+                        val date = Instant.fromEpochMilliseconds(selectedMillis)
+                            .toLocalDateTime(TimeZone.UTC).date.toString()
+                        vm.onIntent(
+                            if (field == OverviewDateField.FROM) {
+                                AdminOverviewIntent.SetRange(date, state.to)
+                            } else {
+                                AdminOverviewIntent.SetRange(state.from, date)
+                            },
+                        )
+                    }
+                    pickerField = null
+                }) { Text("Select") }
+            },
+            dismissButton = { TextButton(onClick = { pickerField = null }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
 }
+
+private enum class OverviewDateField { FROM, TO }
 
 @Composable
 private fun CenteredLoadingInline() = Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator() }

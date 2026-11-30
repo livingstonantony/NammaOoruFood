@@ -62,6 +62,12 @@ class AdminViewModelsTest {
         assertEquals(listOf<Pair<String?, String?>>("2026-10-01" to "2026-10-05"), repo.ranges)
     }
 
+    @Test fun dateRangeRejectsDatesAfterToday() {
+        assertEquals("Future dates are not allowed", validateDateRange("2026-10-06", "", "2026-10-05"))
+        assertEquals("Future dates are not allowed", validateDateRange("", "2026-10-06", "2026-10-05"))
+        assertNull(validateDateRange("2026-10-01", "2026-10-05", "2026-10-05"))
+    }
+
     @Test fun overviewLoads() = runTest {
         val vm = AdminOverviewViewModel(repo)
         assertEquals("9.00", (vm.state.value.overview as Load.Success).data.totalSales)
