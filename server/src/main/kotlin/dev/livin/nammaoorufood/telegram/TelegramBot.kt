@@ -51,18 +51,23 @@ internal data class TelegramInlineButton(val text: String, val web_app: Telegram
 internal data class TelegramInlineKeyboard(val inline_keyboard: List<List<TelegramInlineButton>>)
 
 @Serializable
-internal data class SendMessage(val chat_id: Long, val text: String, val reply_markup: TelegramInlineKeyboard? = null)
+internal data class SendMessage(
+    val chat_id: Long,
+    val text: String,
+    val reply_markup: TelegramInlineKeyboard? = null,
+    val parse_mode: String? = null,
+)
 
-internal fun telegramMessage(chatId: Long, text: String, miniAppUrl: String?): SendMessage =
+internal fun telegramMessage(chatId: Long, text: String, miniAppUrl: String?, parseMode: String? = null): SendMessage =
     SendMessage(chatId, text, miniAppUrl?.let {
         TelegramInlineKeyboard(listOf(listOf(TelegramInlineButton("Open Mini App", TelegramWebApp(it)))))
-    })
+    }, parseMode)
 
 class TelegramApiException(val code: Int, val retryAfter: Int? = null) : RuntimeException("Telegram API error $code")
 
 interface TelegramTransport {
     fun updates(offset: Long?): List<TelegramUpdate>
-    fun send(chatId: Long, text: String, miniAppUrl: String? = null)
+    fun send(chatId: Long, text: String, miniAppUrl: String? = null, parseMode: String? = null)
 }
 
 class TelegramHttpTransport(token: String) : TelegramTransport {
@@ -83,8 +88,8 @@ class TelegramHttpTransport(token: String) : TelegramTransport {
         return response.result
     }
 
-    override fun send(chatId: Long, text: String, miniAppUrl: String?) {
-        val body = request("sendMessage", json.encodeToString(telegramMessage(chatId, text, miniAppUrl)), 15)
+    override fun send(chatId: Long, text: String, miniAppUrl: String?, parseMode: String?) {
+        val body = request("sendMessage", json.encodeToString(telegramMessage(chatId, text, miniAppUrl, parseMode)), 15)
         val response = try {
             json.decodeFromString<SendResponse>(body)
         } catch (_: IllegalArgumentException) {
@@ -192,12 +197,26 @@ class TelegramBot(
         }
     }
 
-    private data class Delivery(val id: Long, val userId: Long, val chatId: Long, val message: String, val attempts: Int, val lease: String, val openMiniApp: Boolean)
+    private data class Delivery(
+        val id: Long,
+        val userId: Long,
+        val chatId: Long,
+        val message: String,
+        val attempts: Int,
+        val lease: String,
+        val openMiniApp: Boolean,
+        val html: Boolean,
+    )
 
     fun deliverOnce(): Boolean {
         val delivery = db.transaction { conn -> claim(conn) } ?: return false
         try {
-            transport.send(delivery.chatId, delivery.message, miniAppUrl.takeIf { delivery.openMiniApp })
+            transport.send(
+                delivery.chatId,
+                delivery.message,
+                miniAppUrl.takeIf { delivery.openMiniApp },
+                "HTML".takeIf { delivery.html },
+            )
             db.transaction { conn -> finish(conn, delivery, "sent_at = UTC_TIMESTAMP(3)") }
         } catch (e: TelegramApiException) {
             val permanent = e.code in 400..499 && e.code != 429 && e.code != 408
@@ -222,7 +241,8 @@ class TelegramBot(
     }
 
     private fun claim(conn: Connection): Delivery? {
-        val sql = """SELECT o.id, o.user_id, t.private_chat_id, o.message, o.attempts, o.open_mini_app
+        val sql = """SELECT o.id, o.user_id, t.private_chat_id, o.message, o.attempts, o.open_mini_app,
+                o.order_status IS NOT NULL
             FROM telegram_outbox o
             JOIN telegram_identities t ON t.user_id = o.user_id
             JOIN users u ON u.id = o.user_id
@@ -235,7 +255,10 @@ class TelegramBot(
         val lease = UUID.randomUUID().toString()
         val delivery = conn.prepareStatement(sql).use { stmt ->
             stmt.executeQuery().use { rs ->
-                if (!rs.next()) null else Delivery(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getInt(5), lease, rs.getBoolean(6))
+                if (!rs.next()) null else Delivery(
+                    rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4),
+                    rs.getInt(5), lease, rs.getBoolean(6), rs.getBoolean(7),
+                )
             }
         } ?: return null
         conn.prepareStatement("UPDATE telegram_outbox SET lease_token = ?, lease_until = UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE WHERE id = ?").use {

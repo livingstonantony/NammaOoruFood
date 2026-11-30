@@ -35,6 +35,7 @@ class TelegramBotTest {
     private class FakeTransport : TelegramTransport {
         val messages = mutableListOf<Pair<Long, String>>()
         val buttons = mutableListOf<String?>()
+        val parseModes = mutableListOf<String?>()
         var fail: Int? = null
         var incoming: List<TelegramUpdate> = emptyList()
         var lastOffset: Long? = null
@@ -42,10 +43,11 @@ class TelegramBotTest {
             lastOffset = offset
             return incoming
         }
-        override fun send(chatId: Long, text: String, miniAppUrl: String?) {
+        override fun send(chatId: Long, text: String, miniAppUrl: String?, parseMode: String?) {
             fail?.let { throw TelegramApiException(it, 1) }
             messages.add(chatId to text)
             buttons.add(miniAppUrl)
+            parseModes.add(parseMode)
         }
     }
 
@@ -163,14 +165,17 @@ class TelegramBotTest {
             var count = 0
             while (count++ < 100 && bot.deliverOnce()) { }
             val messages = fake.messages.filter { it.first == chatId }.map { it.second }
-            assertTrue(messages.any { it.contains("placed") && it.contains("#${first.id}") })
-            assertTrue(messages.any { it.contains("cancelled") && it.contains("#${first.id}") })
-            assertTrue(messages.any { it.contains("accepted") && it.contains("Pickup token") })
+            assertTrue(messages.any { it.contains("ORDER PLACED") && it.contains("#${first.id}") })
+            assertTrue(messages.any { it.contains("ORDER CANCELLED") && it.contains("#${first.id}") })
+            assertTrue(messages.any { it.contains("ORDER ACCEPTED") && it.contains("Pickup token") })
             assertTrue(messages.any { it.contains("no longer be cancelled") })
-            assertTrue(messages.any { it.contains("being prepared") })
-            assertTrue(messages.any { it.contains("ready for pickup") })
-            assertTrue(messages.any { it.contains("completed") })
-            assertTrue(messages.any { it.contains("rejected") })
+            assertTrue(messages.any { it.contains("BEING PREPARED") })
+            assertTrue(messages.any { it.contains("READY FOR PICKUP") })
+            assertTrue(messages.any { it.contains("ORDER COMPLETED") })
+            assertTrue(messages.any { it.contains("ORDER REJECTED") })
+            assertTrue(messages.any { it.contains("<b>ORDER ACCEPTED</b>") })
+            assertTrue(fake.parseModes.any { it == "HTML" })
+            assertTrue(fake.parseModes.any { it == null }, "Command replies should remain plain text")
             assertTrue(fake.messages.any { it.first == telegramId + 1 && it.second == "Order not found." })
             assertEquals(1, messages.count { it.startsWith("Welcome") })
             assertEquals(1, fake.buttons.count { it == miniAppUrl })

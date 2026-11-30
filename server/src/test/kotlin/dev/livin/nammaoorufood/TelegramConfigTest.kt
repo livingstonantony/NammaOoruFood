@@ -38,6 +38,10 @@ class TelegramConfigTest {
         assertEquals("Open Mini App", button["text"]!!.jsonPrimitive.content)
         assertEquals("https://miniapp.example.com", button["web_app"]!!.jsonObject["url"]!!.jsonPrimitive.content)
         assertEquals(false, json.parseToJsonElement(json.encodeToString(telegramMessage(12, "Update", null))).jsonObject.containsKey("reply_markup"))
+        val htmlMessage = json.parseToJsonElement(
+            json.encodeToString(telegramMessage(12, "<b>Order placed</b>", null, "HTML")),
+        ).jsonObject
+        assertEquals("HTML", htmlMessage["parse_mode"]!!.jsonPrimitive.content)
     }
     @Test
     fun tokenFileIsOptionalAndEnvironmentTakesPrecedence() {
