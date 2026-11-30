@@ -100,6 +100,7 @@ kotlin {
         commonMain.get().kotlin.srcDir(generateImageKitConfig)
         androidMain.dependencies {
             implementation(libs.ktor.clientOkhttp)
+            implementation(libs.androidx.core.ktx)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }

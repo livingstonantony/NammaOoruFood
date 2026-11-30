@@ -108,6 +108,7 @@ private fun DashboardContent(d: OwnerDashboardDto, state: OwnerDashboardState, v
                             MetricCard("Average order value", "₹${sales.data.averageOrderValue}", Modifier.weight(1f))
                         }
                     }
+                    item { SalesReportPdfShareButton(sales.data) }
                     item { Text("Daily sales trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
                     items(sales.data.dailySales, key = { "sales-${it.date}" }) { day ->
                         DailySalesRow(day, maxDailySales)
