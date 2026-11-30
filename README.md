@@ -72,11 +72,13 @@ Use a dedicated disposable test database, never a development or production data
    tokens. Reauthenticate with fresh init data on reload if keeping tokens in memory. An invalid or expired signature
    is rejected. Telegram customers have their own account and history, separate from password customers.
 4. Customers must open the bot's **private chat** and send `/start` to enable messages. They can use `/orders` to
-   view active orders and `/cancel ORDER_ID` to cancel their own order while it is `PLACED`. Ordering itself uses
-   the Mini App and existing customer APIs; use an `Idempotency-Key` for order placement.
+   view active orders with their current status, item details and price breakdown, and `/cancel ORDER_ID` to cancel
+   their own order while it is `PLACED`. These commands are published to Telegram's command menu for slash-command
+   suggestions. Ordering itself uses the Mini App and existing customer APIs; use an `Idempotency-Key` for order placement.
 
-The server polls Telegram for updates and sends placed, accepted, rejected, preparing, ready, completed and cancelled
-status messages. Status changes and outgoing messages are recorded atomically; delivery retries rate limits and
+The server polls Telegram for updates and sends placed, accepted, rejected, preparing, ready, handed-over and cancelled
+status messages. The final customer-facing status says the order has been handed over; internally it remains `COMPLETED`.
+Status changes and outgoing messages are recorded atomically; delivery retries rate limits and
 transient failures. Delivery is at least once, so a crash after Telegram accepts a message can cause a duplicate.
 Messages remain queued until the user starts the bot; a user who blocks it must start it again. Telegram may discard
 incoming updates after 24 hours of downtime. This integration does not link owner or mobile accounts to Telegram.

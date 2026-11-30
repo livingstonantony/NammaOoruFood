@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.delay
 
 enum class OwnerTab(val title: String, val icon: ImageVector) {
     Dashboard("Dashboard", Icons.Default.Dashboard),
@@ -51,6 +52,17 @@ fun OwnerApp(user: UserDto, session: SessionManager) {
 private fun OwnerShell(user: UserDto, hotel: HotelDto, hotelVm: OwnerHotelViewModel, session: SessionManager) {
     var tab by remember { mutableStateOf(OwnerTab.Orders) }
     val state by hotelVm.state.collectAsStateWithLifecycle()
+    val dashboardVm: OwnerDashboardViewModel = koinViewModel(key = "${user.id}-owner-dash")
+    val dashboardState by dashboardVm.state.collectAsStateWithLifecycle()
+    val dashboard = (dashboardState.dashboard as? Load.Success)?.data
+    val tabCounts = OrderTab.entries.associateWith { dashboard?.orderCount(it) ?: 0 }
+
+    LaunchedEffect(dashboardVm) {
+        while (true) {
+            delay(OWNER_POLL_MS)
+            dashboardVm.onIntent(OwnerDashboardIntent.Refresh)
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -59,7 +71,22 @@ private fun OwnerShell(user: UserDto, hotel: HotelDto, hotelVm: OwnerHotelViewMo
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = t.title) },
+                        icon = {
+                            if (t == OwnerTab.Orders && (dashboard?.actionableOrderCount ?: 0) > 0) {
+                                BadgedBox(
+                                    badge = {
+                                        Badge {
+                                            val count = dashboard?.actionableOrderCount ?: 0
+                                            Text(if (count > 9) "9+" else count.toString(), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    },
+                                ) {
+                                    Icon(t.icon, contentDescription = t.title)
+                                }
+                            } else {
+                                Icon(t.icon, contentDescription = t.title)
+                            }
+                        },
                         label = { Text(t.title, style = MaterialTheme.typography.labelMedium) },
                         alwaysShowLabel = true,
                     )
@@ -82,8 +109,11 @@ private fun OwnerShell(user: UserDto, hotel: HotelDto, hotelVm: OwnerHotelViewMo
             }
             Box(Modifier.weight(1f)) {
                 when (tab) {
-                    OwnerTab.Dashboard -> DashboardScreen(koinViewModel(key = "${user.id}-owner-dash"))
-                    OwnerTab.Orders -> OrdersBoardScreen(koinViewModel(key = "${user.id}-owner-orders-${hotel.id}") { parametersOf(hotel.id) })
+                    OwnerTab.Dashboard -> DashboardScreen(dashboardVm)
+                    OwnerTab.Orders -> OrdersBoardScreen(
+                        koinViewModel(key = "${user.id}-owner-orders-${hotel.id}") { parametersOf(hotel.id) },
+                        tabCounts,
+                    )
                     OwnerTab.Menu -> OwnerMenuScreen(koinViewModel(key = "${user.id}-owner-menu-${hotel.id}") { parametersOf(hotel.id) })
                     OwnerTab.Hotel -> HotelFormScreen(hotel, state.saving, state.message, hotelVm, session, Modifier)
                 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,12 +17,11 @@ import dev.livin.nammaoorufood.network.OrderStatus
 import dev.livin.nammaoorufood.network.OwnerDashboardDto
 import kotlinx.coroutines.delay
 
-private const val POLL_MS = 5_000L
+internal const val OWNER_POLL_MS = 5_000L
 
 @Composable
 fun DashboardScreen(vm: OwnerDashboardViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(vm) { while (true) { delay(POLL_MS); vm.onIntent(OwnerDashboardIntent.Refresh) } }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Dashboard")
         when (val d = state.dashboard) {
@@ -60,16 +60,30 @@ private fun Stat(label: String, value: Int, modifier: Modifier) {
 }
 
 @Composable
-fun OrdersBoardScreen(vm: OwnerOrdersViewModel) {
+fun OrdersBoardScreen(vm: OwnerOrdersViewModel, tabCounts: Map<OrderTab, Int>) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(vm) { while (true) { delay(POLL_MS); vm.onIntent(OwnerOrdersIntent.Refresh) } }
+    LaunchedEffect(vm) { while (true) { delay(OWNER_POLL_MS); vm.onIntent(OwnerOrdersIntent.Refresh) } }
     var confirmReject by remember { mutableStateOf<OrderDto?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Orders")
         PrimaryScrollableTabRow(selectedTabIndex = state.tab.ordinal, edgePadding = 8.dp) {
             OrderTab.entries.forEach { t ->
-                Tab(selected = state.tab == t, onClick = { vm.onIntent(OwnerOrdersIntent.SelectTab(t)) }, text = { Text(t.title) })
+                val count = tabCounts[t] ?: 0
+                Tab(
+                    selected = state.tab == t,
+                    onClick = { vm.onIntent(OwnerOrdersIntent.SelectTab(t)) },
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(t.title)
+                            if (count > 0) {
+                                Badge {
+                                    Text(if (count > 9) "9+" else count.toString(), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    },
+                )
             }
         }
         state.message?.let {

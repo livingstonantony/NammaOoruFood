@@ -179,6 +179,16 @@ enum class OrderTab(val title: String, val statuses: Set<OrderStatus>) {
     DONE("Done", setOf(OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELLED)),
 }
 
+fun OwnerDashboardDto.orderCount(tab: OrderTab): Int = when (tab) {
+    OrderTab.INCOMING -> placed
+    OrderTab.PREPARING -> accepted + preparing
+    OrderTab.READY -> readyForPickup
+    OrderTab.DONE -> 0
+}
+
+val OwnerDashboardDto.actionableOrderCount: Int
+    get() = placed + accepted + preparing + readyForPickup
+
 /** The single forward action available to the owner after acceptance. */
 fun OrderStatus.nextStep(): Pair<OrderStatus, String>? = when (this) {
     OrderStatus.ACCEPTED -> OrderStatus.PREPARING to "Start preparing"

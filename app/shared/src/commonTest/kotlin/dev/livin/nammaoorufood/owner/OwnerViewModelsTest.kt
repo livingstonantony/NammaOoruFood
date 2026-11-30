@@ -95,6 +95,16 @@ class OwnerViewModelsTest {
         assertNull(OrderStatus.REJECTED.nextStep())
     }
 
+    @Test fun dashboardCountsMapToOwnerOrderBadges() {
+        val dashboard = OwnerDashboardDto("100", placed = 2, accepted = 1, preparing = 3, readyForPickup = 4, completedToday = 5, rejectedToday = 6)
+
+        assertEquals(2, dashboard.orderCount(OrderTab.INCOMING))
+        assertEquals(4, dashboard.orderCount(OrderTab.PREPARING))
+        assertEquals(4, dashboard.orderCount(OrderTab.READY))
+        assertEquals(0, dashboard.orderCount(OrderTab.DONE))
+        assertEquals(10, dashboard.actionableOrderCount)
+    }
+
     @Test fun hotelCreationRequiresNameAndAddress() = runTest {
         repo.hotels = ApiResult.Success(emptyList())
         val vm = OwnerHotelViewModel(repo)

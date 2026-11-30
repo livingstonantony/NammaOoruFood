@@ -21,8 +21,9 @@ object TelegramOutbox {
         }
     }
 
-    internal fun orderMessage(order: Order): String {
-        val hotelName = escapeHtml(order.hotelName)
+    internal fun orderMessage(order: Order, html: Boolean = true): String {
+        val hotelName = order.hotelName
+        val formattedHotelName = formatText(hotelName, html)
         val (icon, title, details) = when (order.status) {
             OrderStatus.PLACED -> Triple(
                 "🛍️", "ORDER PLACED",
@@ -30,38 +31,38 @@ object TelegramOutbox {
             )
             OrderStatus.ACCEPTED -> Triple(
                 "✅", "ORDER ACCEPTED",
-                "<b>$hotelName</b> has accepted your order and will prepare it shortly." +
+                "${bold(hotelName, html)} has accepted your order and will prepare it shortly." +
                     "\n\nUse the order number shown above when collecting your order." +
                     "\n\nWe’ll let you know when it’s ready.",
             )
             OrderStatus.REJECTED -> Triple(
                 "❌", "ORDER REJECTED",
-                "Unfortunately, <b>$hotelName</b> can’t prepare this order.\n\nPlease choose another open hotel.",
+                "Unfortunately, ${bold(hotelName, html)} can’t prepare this order.\n\nPlease choose another open hotel.",
             )
             OrderStatus.PREPARING -> Triple(
                 "👨‍🍳", "BEING PREPARED",
-                "Your order is being prepared at <b>$hotelName</b>.\n\nWe’ll message you when it’s ready for pickup.",
+                "Your order is being prepared at ${bold(hotelName, html)}.\n\nWe’ll message you when it’s ready for pickup.",
             )
             OrderStatus.READY_FOR_PICKUP -> Triple(
                 "🔔", "READY FOR PICKUP",
-                "Your order at <b>$hotelName</b> is ready." +
+                "Your order at ${bold(hotelName, html)} is ready." +
                     "\n\nShow the order number above when you collect your order.",
             )
             OrderStatus.COMPLETED -> Triple(
-                "🎉", "ORDER COMPLETED",
-                "Your order at <b>$hotelName</b> is completed.\n\nEnjoy your meal, and thanks for choosing us!",
+                "🎉", "ORDER HANDED OVER",
+                "Your order at ${bold(hotelName, html)} has been handed over to you.\n\nEnjoy your meal, and thanks for choosing us!",
             )
             OrderStatus.CANCELLED -> Triple(
                 "↩️", "ORDER CANCELLED",
-                "Your order at <b>$hotelName</b> has been cancelled.",
+                "Your order at ${bold(hotelName, html)} has been cancelled.",
             )
         }
-        return "$icon <b>$title</b>\n\n" +
+        return "$icon ${bold(title, html)}\n\n" +
             "━━━━━━━━━━━━━━━━━━\n\n" +
-            "🧾 <b>Order Information</b>\n" +
+            "🧾 ${bold("Order Information", html)}\n" +
             "Order Number: #${order.id}\n" +
-            "Hotel: $hotelName\n\n" +
-            "${orderSummary(order)}\n\n" +
+            "Hotel: $formattedHotelName\n\n" +
+            "${orderSummary(order, html)}\n\n" +
             "━━━━━━━━━━━━━━━━━━\n\n" +
             details
     }
@@ -69,21 +70,21 @@ object TelegramOutbox {
     internal fun orderPlacedDetails(order: Order): String =
         "${orderSummary(order)}\n\n${placedStatusDetails(order)}"
 
-    private fun orderSummary(order: Order): String = buildString {
-        append("🍽️ <b>ORDER SUMMARY</b>\n")
+    private fun orderSummary(order: Order, html: Boolean = true): String = buildString {
+        append("🍽️ ${bold("ORDER SUMMARY", html)}\n")
         order.items.forEach { item ->
-            append("\n<b>${escapeHtml(item.name)}</b>\n")
+            append("\n${bold(item.name, html)}\n")
             append("Qty: ${item.quantity} × ₹${money(item.unitPrice)} = ₹${money(item.lineTotal)}\n")
         }
         append("\n━━━━━━━━━━━━━━━━━━\n\n")
-        append("💰 <b>PRICE DETAILS</b>\n")
+        append("💰 ${bold("PRICE DETAILS", html)}\n")
         append("Subtotal: ₹${money(order.total)}\n")
         append("Delivery Fee: ₹0\n")
         append("Discount: ₹0\n")
         append("Tax: ₹0\n\n")
-        append("<b>Grand Total: ₹${money(order.total)}</b>\n\n")
+        append("${bold("Grand Total: ₹${money(order.total)}", html)}\n\n")
         append("━━━━━━━━━━━━━━━━━━\n\n")
-        append("💳 <b>PAYMENT INFORMATION</b>\n")
+        append("💳 ${bold("PAYMENT INFORMATION", html)}\n")
         append("Payment Method: Pay at Pickup\n")
         append("Payment Status: Pending")
     }
@@ -94,12 +95,19 @@ object TelegramOutbox {
     }
 
     fun reply(conn: Connection, userId: Long, updateId: Long, text: String, openMiniApp: Boolean = false) {
-        conn.prepareStatement("INSERT INTO telegram_outbox (user_id, update_id, message, open_mini_app) VALUES (?, ?, ?, ?)").use {
-            it.setLong(1, userId)
-            it.setLong(2, updateId)
-            it.setString(3, text)
-            it.setBoolean(4, openMiniApp)
-            it.executeUpdate()
+        replies(conn, userId, updateId, listOf(text), openMiniApp)
+    }
+
+    fun replies(conn: Connection, userId: Long, updateId: Long, messages: List<String>, openMiniApp: Boolean = false) {
+        require(messages.isNotEmpty()) { "At least one Telegram reply is required" }
+        messages.forEachIndexed { index, text ->
+            conn.prepareStatement("INSERT INTO telegram_outbox (user_id, update_id, message, open_mini_app) VALUES (?, ?, ?, ?)").use {
+                it.setLong(1, userId)
+                if (index == 0) it.setLong(2, updateId) else it.setNull(2, java.sql.Types.BIGINT)
+                it.setString(3, text)
+                it.setBoolean(4, openMiniApp && index == 0)
+                it.executeUpdate()
+            }
         }
     }
 
@@ -107,6 +115,12 @@ object TelegramOutbox {
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
+
+    private fun bold(value: String, html: Boolean): String =
+        if (html) "<b>${escapeHtml(value)}</b>" else value
+
+    private fun formatText(value: String, html: Boolean): String =
+        if (html) escapeHtml(value) else value
 
     private fun money(value: BigDecimal): String = value.stripTrailingZeros().toPlainString()
 }

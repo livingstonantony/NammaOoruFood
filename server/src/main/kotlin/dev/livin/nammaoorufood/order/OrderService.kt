@@ -181,7 +181,10 @@ class OrderService(
     }
 
     fun activeCustomerOrders(conn: java.sql.Connection, customerId: Long): List<OrderDto> =
-        orders.listActiveForCustomer(conn, customerId).map { it.toDto() }
+        activeCustomerOrderDetails(conn, customerId).map { it.toDto() }
+
+    fun activeCustomerOrderDetails(conn: java.sql.Connection, customerId: Long): List<Order> =
+        orders.listActiveForCustomer(conn, customerId)
 
     fun ownerOrders(p: UserPrincipal, hotelId: Long?, statuses: Set<OrderStatus>, page: Int, pageSize: Int): OrderPage {
         if (p.role != Role.HOTEL_OWNER) throw ForbiddenException()
