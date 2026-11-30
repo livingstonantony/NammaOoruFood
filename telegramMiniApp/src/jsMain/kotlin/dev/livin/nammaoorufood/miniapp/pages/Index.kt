@@ -80,18 +80,11 @@ fun HomePage() {
     var note by remember { mutableStateOf("") }
     var pendingKey by remember { mutableStateOf<String?>(null) }
 
-    var activeTab by remember { mutableStateOf("hotels") }
-    var userOrders by remember { mutableStateOf<List<Order>>(emptyList()) }
-
     suspend fun loadHotels(client: CustomerClient, newPage: Int, query: String? = null) {
         val result = client.hotels(newPage, query)
         hotels = result.items
         page = result.page
         total = result.total
-    }
-
-    suspend fun loadOrders(client: CustomerClient) {
-        userOrders = client.orders().items
     }
 
     suspend fun showError(block: suspend () -> Unit) {
@@ -119,7 +112,6 @@ fun HomePage() {
                 notice = "An order is awaiting confirmation. Retry the same order to confirm its status."
             }
             loadHotels(client, 1)
-            try { loadOrders(client) } catch (_: Exception) {}
         }
         loading = false
     }
@@ -156,141 +148,73 @@ fun HomePage() {
         } else {
             val client = api!!
             if (selected == null) {
-                Div(attrs = { classes("tabs") }) {
+                Div(attrs = { classes("section-title") }) {
+                    H2 { Text("Open hotels") }
                     Button(attrs = {
-                        classes("button", if (activeTab == "hotels") "primary" else "secondary")
-                        onClick { activeTab = "hotels" }
-                    }) { Text("Hotels") }
-                    Button(attrs = {
-                        classes("button", if (activeTab == "orders") "primary" else "secondary")
+                        classes("button", "secondary")
+                        if (busy) disabled()
                         onClick {
-                            activeTab = "orders"
                             busy = true
                             scope.launch {
-                                showError { loadOrders(client) }
+                                showError { loadHotels(client, page, searchQuery) }
                                 busy = false
                             }
                         }
-                    }) { Text("My Orders${if (userOrders.isNotEmpty()) " (${userOrders.size})" else ""}") }
+                    }) { Text("Refresh") }
+                }
+                TextInput(attrs = {
+                    classes("hotel-search")
+                    attr("placeholder", "Search hotels by name or address")
+                    attr("aria-label", "Search hotels by name or address")
+                    value(searchQuery)
+                    onInput {
+                        searchQuery = it.value
+                        searchEdited = true
+                        page = 1
+                    }
+                })
+                if (hotels.isEmpty()) P(attrs = { classes("card", "muted") }) {
+                    Text(if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.")
+                }
+                hotels.forEach { hotel ->
+                    Div(attrs = { classes("card", "stack") }) {
+                        hotel.imageUrl?.takeIf { it.isNotBlank() }?.let { imageUrl ->
+                            Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = {
+                                classes("hotel-image")
+                            })
+                        }
+                        Div(attrs = { classes("row") }) {
+                            H3 { HighlightMatches(hotel.name, searchQuery) }
+                            Span(attrs = { classes("badge") }) { Text("Open") }
+                        }
+                        P(attrs = { classes("muted") }) { HighlightMatches(hotel.address, searchQuery) }
+                        hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
+                        Button(attrs = {
+                            classes("button", "secondary")
+                            if (busy) disabled()
+                            onClick {
+                                busy = true
+                                scope.launch {
+                                    showError { menu = client.menu(hotel.id).items; selected = hotel; quantities = emptyMap(); note = "" }
+                                    busy = false
+                                }
+                            }
+                        }) { Text("View menu") }
+                    }
                 }
 
-                if (activeTab == "hotels") {
-                    Div(attrs = { classes("section-title") }) {
-                        H2 { Text("Open hotels") }
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (busy) disabled()
-                            onClick {
-                                busy = true
-                                scope.launch {
-                                    showError { loadHotels(client, page, searchQuery) }
-                                    busy = false
-                                }
-                            }
-                        }) { Text("Refresh") }
-                    }
-                    TextInput(attrs = {
-                        classes("hotel-search")
-                        attr("placeholder", "Search hotels by name or address")
-                        attr("aria-label", "Search hotels by name or address")
-                        value(searchQuery)
-                        onInput {
-                            searchQuery = it.value
-                            searchEdited = true
-                            page = 1
-                        }
-                    })
-                    if (hotels.isEmpty()) P(attrs = { classes("card", "muted") }) {
-                        Text(if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.")
-                    }
-                    hotels.forEach { hotel ->
-                        Div(attrs = { classes("card", "stack") }) {
-                            hotel.imageUrl?.takeIf { it.isNotBlank() }?.let { imageUrl ->
-                                Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = {
-                                    classes("hotel-image")
-                                })
-                            }
-                            Div(attrs = { classes("row") }) {
-                                H3 { HighlightMatches(hotel.name, searchQuery) }
-                                Span(attrs = { classes("badge") }) { Text("Open") }
-                            }
-                            P(attrs = { classes("muted") }) { HighlightMatches(hotel.address, searchQuery) }
-                            hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
-                            Button(attrs = {
-                                classes("button", "secondary")
-                                if (busy) disabled()
-                                onClick {
-                                    busy = true
-                                    scope.launch {
-                                        showError { menu = client.menu(hotel.id).items; selected = hotel; quantities = emptyMap(); note = "" }
-                                        busy = false
-                                    }
-                                }
-                            }) { Text("View menu") }
-                        }
-                    }
-
-                    Div(attrs = { classes("row") }) {
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (page <= 1 || busy) disabled()
-                            onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1, searchQuery) }; busy = false } }
-                        }) { Text("Previous") }
-                        Span(attrs = { classes("muted") }) { Text("Page $page") }
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (page * 20 >= total || busy) disabled()
-                            onClick { busy = true; scope.launch { showError { loadHotels(client, page + 1, searchQuery) }; busy = false } }
-                        }) { Text("Next") }
-                    }
-                } else {
-                    Div(attrs = { classes("section-title") }) {
-                        H2 { Text("My Orders") }
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (busy) disabled()
-                            onClick {
-                                busy = true
-                                scope.launch {
-                                    showError { loadOrders(client) }
-                                    busy = false
-                                }
-                            }
-                        }) { Text("Refresh") }
-                    }
-                    if (userOrders.isEmpty()) {
-                        P(attrs = { classes("card", "muted") }) { Text("You have no orders yet.") }
-                    } else {
-                        userOrders.forEach { order ->
-                            Div(attrs = { classes("card", "stack") }) {
-                                Div(attrs = { classes("row") }) {
-                                    H3 { Text("Order #${order.id} · ${order.hotelName}") }
-                                    Span(attrs = { classes("badge") }) { Text(order.status) }
-                                }
-                                P(attrs = { classes("price") }) { Text("Total: ₹${order.total}") }
-                                order.pickupToken?.let { token ->
-                                    P(attrs = { classes("notice") }) { Text("Pickup Token: $token") }
-                                }
-                                if (order.status == "PLACED") {
-                                    Button(attrs = {
-                                        classes("button", "danger")
-                                        if (busy) disabled()
-                                        onClick {
-                                            busy = true
-                                            scope.launch {
-                                                showError {
-                                                    val cancelled = client.cancel(order.id)
-                                                    userOrders = userOrders.map { if (it.id == cancelled.id) cancelled else it }
-                                                    notice = "Order #${order.id} cancelled."
-                                                }
-                                                busy = false
-                                            }
-                                        }
-                                    }) { Text("Cancel order") }
-                                }
-                            }
-                        }
-                    }
+                Div(attrs = { classes("row") }) {
+                    Button(attrs = {
+                        classes("button", "secondary")
+                        if (page <= 1 || busy) disabled()
+                        onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1, searchQuery) }; busy = false } }
+                    }) { Text("Previous") }
+                    Span(attrs = { classes("muted") }) { Text("Page $page") }
+                    Button(attrs = {
+                        classes("button", "secondary")
+                        if (page * 20 >= total || busy) disabled()
+                        onClick { busy = true; scope.launch { showError { loadHotels(client, page + 1, searchQuery) }; busy = false } }
+                    }) { Text("Next") }
                 }
             } else {
                 val hotel = selected!!
@@ -364,7 +288,6 @@ fun HomePage() {
                                         pendingKey = null
                                         quantities = emptyMap()
                                         selected = null
-                                        try { loadOrders(client) } catch (_: Exception) {}
                                         notice = "Order #${order.id} placed. Total: ₹${order.total}. Pay at pickup."
                                         if (!mockMode) closeTelegramMiniApp()
                                     } catch (e: CancellationException) {
