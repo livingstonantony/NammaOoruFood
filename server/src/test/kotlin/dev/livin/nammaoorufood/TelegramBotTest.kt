@@ -25,6 +25,51 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.test.*
 
 class TelegramBotTest {
+    @Test
+    fun orderPlacedReceiptIncludesSavedItemAndPriceDetails() {
+        val order = Order(
+            id = 14,
+            customerId = 1,
+            customerName = "Ravi",
+            hotelId = 1,
+            hotelName = "Deva Hotel",
+            status = OrderStatus.PLACED,
+            total = java.math.BigDecimal("90.00"),
+            note = null,
+            items = listOf(
+                OrderItem(1, "Dosa", java.math.BigDecimal("25.00"), 2, java.math.BigDecimal("50.00")),
+                OrderItem(2, "Masala & Paneer", java.math.BigDecimal("40.00"), 1, java.math.BigDecimal("40.00")),
+            ),
+            pickupToken = null,
+            createdAt = Instant.EPOCH,
+            updatedAt = Instant.EPOCH,
+        )
+
+        val receipt = TelegramOutbox.orderPlacedDetails(order)
+
+        assertTrue(receipt.contains("<b>Dosa</b>\nQty: 2 × ₹25 = ₹50"))
+        assertTrue(receipt.contains("<b>Masala &amp; Paneer</b>\nQty: 1 × ₹40 = ₹40"))
+        assertTrue(receipt.contains("Subtotal: ₹90"))
+        assertTrue(receipt.contains("<b>Grand Total: ₹90</b>"))
+        assertTrue(receipt.contains("Delivery Fee: ₹0"))
+        assertTrue(receipt.contains("Discount: ₹0"))
+        assertTrue(receipt.contains("Tax: ₹0"))
+        assertTrue(receipt.contains("Payment Method: Pay at Pickup"))
+        assertTrue(receipt.contains("Payment Status: Pending"))
+        assertTrue(receipt.contains("successfully sent to the hotel"))
+        assertTrue(receipt.contains("use:\n/cancel 14"))
+
+        for (status in OrderStatus.values()) {
+            val message = TelegramOutbox.orderMessage(order.copy(status = status))
+            assertTrue(message.contains("Order ID: #14"), "$status message should include the order ID")
+            assertTrue(message.contains("Hotel: Deva Hotel"), "$status message should include the hotel")
+            assertTrue(message.contains("<b>Dosa</b>\nQty: 2 × ₹25 = ₹50"), "$status message should include items")
+            assertTrue(message.contains("<b>Masala &amp; Paneer</b>\nQty: 1 × ₹40 = ₹40"), "$status message should escape item names")
+            assertTrue(message.contains("Grand Total: ₹90"), "$status message should include the total")
+            assertTrue(message.contains("Payment Method: Pay at Pickup"), "$status message should include payment details")
+        }
+    }
+
     private suspend inline fun <reified T> HttpClient.send(method: HttpMethod, path: String, token: String, body: T) = request(path) {
         this.method = method
         bearerAuth(token)
@@ -108,8 +153,10 @@ class TelegramBotTest {
             http.send(HttpMethod.Put, "/owner/hotels/${hotel.id}/hours", owner, OperatingHoursRequest((1..7).map { OperatingHourDto(it, "00:00", "23:59") }))
             http.send(HttpMethod.Patch, "/owner/hotels/${hotel.id}/accepting-orders", owner, AcceptingOrdersRequest(true))
             val item = http.send(HttpMethod.Post, "/hotels/${hotel.id}/menu/items", owner, FoodItemRequest("Dosa", null, "25")).body<FoodItemDto>()
-            suspend fun place(): OrderDto = http.send(HttpMethod.Post, "/orders", customer, PlaceOrderRequest(hotel.id, listOf(OrderLineRequest(item.id, 1)))).body()
-            val first = place()
+            val secondItem = http.send(HttpMethod.Post, "/hotels/${hotel.id}/menu/items", owner, FoodItemRequest("Masala & Paneer", null, "40")).body<FoodItemDto>()
+            suspend fun place(items: List<OrderLineRequest> = listOf(OrderLineRequest(item.id, 1))): OrderDto =
+                http.send(HttpMethod.Post, "/orders", customer, PlaceOrderRequest(hotel.id, items)).body()
+            val first = place(listOf(OrderLineRequest(item.id, 2), OrderLineRequest(secondItem.id, 1)))
             assertFailsWith<IllegalStateException> {
                 db.transaction { conn ->
                     orders.cancelCustomerOrder(conn, telegramAccount.user.id, first.id)
@@ -166,6 +213,14 @@ class TelegramBotTest {
             while (count++ < 100 && bot.deliverOnce()) { }
             val messages = fake.messages.filter { it.first == chatId }.map { it.second }
             assertTrue(messages.any { it.contains("ORDER PLACED") && it.contains("#${first.id}") })
+            val firstReceipt = messages.first { it.contains("ORDER PLACED") && it.contains("#${first.id}") }
+            assertTrue(firstReceipt.contains("<b>Dosa</b>\nQty: 2 × ₹25 = ₹50"))
+            assertTrue(firstReceipt.contains("<b>Masala &amp; Paneer</b>\nQty: 1 × ₹40 = ₹40"))
+            assertTrue(firstReceipt.contains("Subtotal: ₹90"))
+            assertTrue(firstReceipt.contains("<b>Grand Total: ₹90</b>"))
+            assertTrue(firstReceipt.contains("Payment Method: Pay at Pickup"))
+            assertTrue(firstReceipt.contains("Payment Status: Pending"))
+            assertTrue(firstReceipt.contains("/cancel ${first.id}"))
             assertTrue(messages.any { it.contains("ORDER CANCELLED") && it.contains("#${first.id}") })
             assertTrue(messages.any { it.contains("ORDER ACCEPTED") && it.contains("Pickup token") })
             assertTrue(messages.any { it.contains("no longer be cancelled") })
@@ -174,6 +229,14 @@ class TelegramBotTest {
             assertTrue(messages.any { it.contains("ORDER COMPLETED") })
             assertTrue(messages.any { it.contains("ORDER REJECTED") })
             assertTrue(messages.any { it.contains("<b>ORDER ACCEPTED</b>") })
+            val statusNotifications = messages.filter { message ->
+                listOf("ORDER PLACED", "ORDER ACCEPTED", "ORDER REJECTED", "BEING PREPARED", "READY FOR PICKUP", "ORDER COMPLETED", "ORDER CANCELLED")
+                    .any { message.contains("<b>$it</b>") }
+            }
+            assertTrue(statusNotifications.isNotEmpty())
+            assertTrue(statusNotifications.all { it.contains("🍽️ <b>ORDER SUMMARY</b>") })
+            assertTrue(statusNotifications.all { it.contains("💰 <b>PRICE DETAILS</b>") })
+            assertTrue(statusNotifications.all { it.contains("💳 <b>PAYMENT INFORMATION</b>") })
             assertTrue(fake.parseModes.any { it == "HTML" })
             assertTrue(fake.parseModes.any { it == null }, "Command replies should remain plain text")
             assertTrue(fake.messages.any { it.first == telegramId + 1 && it.second == "Order not found." })
