@@ -3,11 +3,13 @@ package dev.livin.nammaoorufood.admin.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.livin.nammaoorufood.admin.data.AdminRepository
@@ -78,8 +80,18 @@ private fun OverviewScreen(vm: AdminOverviewViewModel) {
                 AppCard {
                     Text("Report period", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        OutlinedTextField(state.from, { vm.onIntent(AdminOverviewIntent.SetRange(it, state.to)) }, label = { Text("From (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(state.to, { vm.onIntent(AdminOverviewIntent.SetRange(state.from, it)) }, label = { Text("To (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(
+                            state.from, { vm.onIntent(AdminOverviewIntent.SetRange(it, state.to)) },
+                            label = { Text("From (YYYY-MM-DD)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            state.to, { vm.onIntent(AdminOverviewIntent.SetRange(state.from, it)) },
+                            label = { Text("To (YYYY-MM-DD)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     state.rangeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     Button(onClick = { vm.onIntent(AdminOverviewIntent.ApplyRange) }, modifier = Modifier.padding(top = 8.dp)) { Text("Apply") }
@@ -141,6 +153,7 @@ private fun HotelsScreen(vm: AdminHotelsViewModel) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             state.query, { vm.onIntent(AdminHotelsIntent.SetQuery(it)) }, label = { Text("Search hotels") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
         ErrorText(state.message)
@@ -211,6 +224,7 @@ private fun CustomersScreen(vm: AdminCustomersViewModel) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             state.query, { vm.onIntent(AdminCustomersIntent.SetQuery(it)) }, label = { Text("Search customers") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
         ErrorText(state.message)

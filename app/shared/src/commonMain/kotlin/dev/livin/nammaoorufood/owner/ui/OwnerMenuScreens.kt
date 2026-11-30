@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -127,8 +128,16 @@ private fun ItemEditor(item: FoodItemDto?, state: OwnerMenuState, vm: OwnerMenuV
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle(if (item == null) "Add item" else "Edit item", onBack = if (state.saving) null else onClose)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Item name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(description, { description = it }, label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                name, { name = it }, label = { Text("Item name") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                description, { description = it }, label = { Text("Description (optional)") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
             OwnerImageControls(vm.image, enabled = !state.saving)
             OutlinedTextField(
                 price, { price = it }, label = { Text("Price (₹)") }, singleLine = true,
@@ -153,7 +162,11 @@ private fun ItemEditor(item: FoodItemDto?, state: OwnerMenuState, vm: OwnerMenuV
             }
             CategoryPicker(categories, categoryId) { categoryId = it }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(newCategory, { newCategory = it }, label = { Text("New category") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(
+                    newCategory, { newCategory = it }, label = { Text("New category") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.weight(1f),
+                )
                 OutlinedButton(
                     enabled = !state.saving,
                     onClick = { vm.onIntent(OwnerMenuIntent.AddCategory(newCategory) { id -> categoryId = id; newCategory = "" }) },
@@ -189,42 +202,35 @@ private fun StockControlRow(
     var editingDirectly by remember(stock) { mutableStateOf(false) }
     var inputText by remember(stock) { mutableStateOf(stock?.toString().orEmpty()) }
 
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Stock:", style = MaterialTheme.typography.labelMedium)
-
+            Text("Stock:", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
             OutlinedButton(
                 onClick = { onUpdateStock(((stock ?: 1) - 1).coerceAtLeast(0)) },
                 enabled = !busy && stock != null && stock > 0,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             ) { Text("-", style = MaterialTheme.typography.titleMedium) }
 
             if (editingDirectly) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it.filter { c -> c.isDigit() } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.width(64.dp),
-                    )
-                    TextButton(
-                        onClick = {
-                            val target = inputText.toIntOrNull()
-                            onUpdateStock(target)
-                            editingDirectly = false
-                        },
-                        enabled = !busy,
-                    ) { Icon(Icons.Default.Check, contentDescription = "Apply stock quantity") }
-                }
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it.filter { c -> c.isDigit() } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.width(72.dp),
+                )
+                IconButton(
+                    onClick = {
+                        onUpdateStock(inputText.toIntOrNull())
+                        editingDirectly = false
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.size(48.dp),
+                ) { Icon(Icons.Default.Check, contentDescription = "Apply stock quantity") }
             } else {
                 OutlinedButton(
                     onClick = {
@@ -234,7 +240,8 @@ private fun StockControlRow(
                         }
                     },
                     enabled = !busy,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    modifier = Modifier.widthIn(min = 60.dp),
                 ) {
                     Text(
                         text = stock?.toString() ?: "∞",
@@ -247,29 +254,57 @@ private fun StockControlRow(
             OutlinedButton(
                 onClick = { onUpdateStock((stock ?: 0) + 1) },
                 enabled = !busy,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+        }
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (stock != null) {
-                TextButton(onClick = { onUpdateStock(0) }, enabled = !busy) {
-                    Text("0", style = MaterialTheme.typography.labelSmall)
+                TextButton(
+                    onClick = { onUpdateStock(0) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
+                    Text("Set 0", style = MaterialTheme.typography.labelSmall)
                 }
-                TextButton(onClick = { onUpdateStock(null) }, enabled = !busy) {
-                    Text("∞", style = MaterialTheme.typography.labelSmall)
+                TextButton(
+                    onClick = { onUpdateStock(null) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
+                    Text("Unlimited", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             } else {
-                TextButton(onClick = { onUpdateStock(20) }, enabled = !busy) {
+                TextButton(
+                    onClick = { onUpdateStock(20) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
                     Text("+20", style = MaterialTheme.typography.labelSmall)
                 }
-                TextButton(onClick = { onUpdateStock(50) }, enabled = !busy) {
+                TextButton(
+                    onClick = { onUpdateStock(50) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
                     Text("+50", style = MaterialTheme.typography.labelSmall)
                 }
             }
-        }
-
-        Row {
-            TextButton(onClick = onEdit) { Text("Edit") }
-            TextButton(onClick = onDelete, enabled = !busy) { Text("Delete") }
+            OutlinedButton(
+                onClick = onEdit,
+                modifier = Modifier.weight(1f).height(40.dp),
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            ) { Text("Edit", style = MaterialTheme.typography.labelMedium) }
+            OutlinedButton(
+                onClick = onDelete,
+                enabled = !busy,
+                modifier = Modifier.weight(1f).height(40.dp),
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            ) { Text("Delete", style = MaterialTheme.typography.labelMedium) }
         }
     }
 }
@@ -473,10 +508,22 @@ private fun HotelDetailsEditor(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (hotel == null) Text("Add your hotel details. An admin must approve it before customers can order.")
-            OutlinedTextField(name, onNameChange, label = { Text("Hotel name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(description, onDescriptionChange, label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                name, onNameChange, label = { Text("Hotel name") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                description, onDescriptionChange, label = { Text("Description (optional)") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
             OwnerImageControls(vm.image, enabled = !saving)
-            OutlinedTextField(address, onAddressChange, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                address, onAddressChange, label = { Text("Address") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 phone,
                 onPhoneChange,
@@ -525,6 +572,7 @@ private fun HotelHoursEditor(
                         { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(opens = value) }) },
                         label = { Text("Opens") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -532,6 +580,7 @@ private fun HotelHoursEditor(
                         { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(closes = value) }) },
                         label = { Text("Closes") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.weight(1f),
                     )
                 }

@@ -22,6 +22,7 @@ class FakeOwner : OwnerRepository {
     val calls = mutableListOf<String>()
     val requestedStatuses = mutableListOf<Set<OrderStatus>>()
     var hoursSent: List<OperatingHourDto>? = null
+    var clearQuantityRequested = false
 
     override suspend fun hotels() = hotels
     override suspend fun createHotel(request: HotelRequest): ApiResult<HotelDto> { calls += "create"; return ApiResult.Success(aHotel(7)) }
@@ -41,8 +42,15 @@ class FakeOwner : OwnerRepository {
     override suspend fun createCategory(hotelId: Long, name: String): ApiResult<CategoryDto> { categories += name; return ApiResult.Success(CategoryDto(7, name, 0)) }
     override suspend fun createItem(hotelId: Long, request: FoodItemRequest): ApiResult<FoodItemDto> { calls += "createItem"; return itemResult }
     override suspend fun updateItem(hotelId: Long, itemId: Long, request: FoodItemRequest): ApiResult<FoodItemDto> { calls += "updateItem"; return itemResult }
-    override suspend fun setItemAvailability(hotelId: Long, itemId: Long, available: Boolean?, quantityAvailable: Int?): ApiResult<FoodItemDto> {
+    override suspend fun setItemAvailability(
+        hotelId: Long,
+        itemId: Long,
+        available: Boolean?,
+        quantityAvailable: Int?,
+        clearQuantity: Boolean,
+    ): ApiResult<FoodItemDto> {
         calls += "avail$itemId=$available,$quantityAvailable"
+        clearQuantityRequested = clearQuantity
         return ApiResult.Success(food(itemId, available = available ?: true))
     }
     override suspend fun deleteItem(hotelId: Long, itemId: Long): ApiResult<Unit> { calls += "delete$itemId"; return ApiResult.Success(Unit) }
@@ -184,6 +192,7 @@ class OwnerViewModelsTest {
         assertEquals("avail1=false,0", repo.calls.last())
         vm.onIntent(OwnerMenuIntent.UpdateStockQuantity(food(1), null))
         assertEquals("avail1=true,null", repo.calls.last())
+        assertTrue(repo.clearQuantityRequested)
     }
 
     @Test fun menuSaveValidatesThenCallsAndCloses() = runTest {

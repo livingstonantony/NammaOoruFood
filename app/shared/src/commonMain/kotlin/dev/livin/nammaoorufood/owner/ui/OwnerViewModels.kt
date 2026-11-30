@@ -380,10 +380,17 @@ class OwnerMenuViewModel(
     private fun updateStockQuantity(item: FoodItemDto, newQuantity: Int?) {
         if (item.id in _state.value.busy) return
         val target = newQuantity?.coerceAtLeast(0)
-        val available = if (target != null) target > 0 else item.available
+        val clearQuantity = target == null
+        val available = if (target != null) target > 0 else true
         _state.update { it.copy(busy = it.busy + item.id, message = null) }
         viewModelScope.launch {
-            val r = repo.setItemAvailability(hotelId, item.id, available = available, quantityAvailable = target)
+            val r = repo.setItemAvailability(
+                hotelId,
+                item.id,
+                available = available,
+                quantityAvailable = target,
+                clearQuantity = clearQuantity,
+            )
             _state.update { s ->
                 val menu = (s.menu as? Load.Success)?.data
                 s.copy(
