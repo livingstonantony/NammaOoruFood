@@ -3,6 +3,7 @@ package dev.livin.nammaoorufood.owner.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -328,12 +329,45 @@ fun OrdersBoardScreen(vm: OwnerOrdersViewModel, tabCounts: Map<OrderTab, Int>, d
             is Load.Error -> ErrorState(o.message) { vm.onIntent(OwnerOrdersIntent.Refresh) }
             is Load.Success ->
                 if (o.data.isEmpty()) EmptyState("No ${state.tab.title.lowercase()} orders")
-                else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(o.data, key = { it.id }) { order ->
-                        OwnerOrderCard(order, order.id in state.busy,
-                            onAccept = { vm.onIntent(OwnerOrdersIntent.Accept(order.id)) },
-                            onReject = { confirmReject = order },
-                            onAdvance = { vm.onIntent(OwnerOrdersIntent.Advance(order)) })
+                else {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(state.tab, state.page) { listState.scrollToItem(0) }
+                    Column(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            state = listState,
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(o.data, key = { it.id }) { order ->
+                                OwnerOrderCard(order, order.id in state.busy,
+                                    onAccept = { vm.onIntent(OwnerOrdersIntent.Accept(order.id)) },
+                                    onReject = { confirmReject = order },
+                                    onAdvance = { vm.onIntent(OwnerOrdersIntent.Advance(order)) })
+                            }
+                        }
+                        if (state.tab == OrderTab.DONE && state.pageCount > 1) {
+                            if (state.isPageLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(
+                                    onClick = { vm.onIntent(OwnerOrdersIntent.SelectPage(state.page - 1)) },
+                                    enabled = state.page > 1 && !state.isPageLoading,
+                                ) { Text("Previous") }
+                                Text(
+                                    "Page ${state.page} of ${state.pageCount} · ${state.total} orders",
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(
+                                    onClick = { vm.onIntent(OwnerOrdersIntent.SelectPage(state.page + 1)) },
+                                    enabled = state.page < state.pageCount && !state.isPageLoading,
+                                ) { Text("Next") }
+                            }
+                        }
                     }
                 }
         }

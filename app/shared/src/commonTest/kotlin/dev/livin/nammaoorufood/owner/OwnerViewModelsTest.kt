@@ -25,6 +25,7 @@ class FakeOwner : OwnerRepository {
     val calls = mutableListOf<String>()
     val salesReportRequests = mutableListOf<Triple<String, String?, String?>>()
     val requestedStatuses = mutableListOf<Set<OrderStatus>>()
+    val requestedPages = mutableListOf<Int>()
     var hoursSent: List<OperatingHourDto>? = null
     var clearQuantityRequested = false
 
@@ -41,7 +42,14 @@ class FakeOwner : OwnerRepository {
         salesReportRequests += Triple(period, from, to)
         return report
     }
-    override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>): ApiResult<OrderPage> { requestedStatuses += statuses; return orders }
+    override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>, page: Int): ApiResult<OrderPage> {
+        requestedStatuses += statuses
+        requestedPages += page
+        return when (val result = orders) {
+            is ApiResult.Success -> ApiResult.Success(result.value.copy(page = page))
+            else -> result
+        }
+    }
     override suspend fun accept(orderId: Long): ApiResult<OrderDto> { calls += "accept$orderId"; return action }
     override suspend fun reject(orderId: Long): ApiResult<OrderDto> { calls += "reject$orderId"; return action }
     override suspend fun updateStatus(orderId: Long, status: OrderStatus): ApiResult<OrderDto> { calls += "status$orderId=$status"; return action }
@@ -150,12 +158,29 @@ class OwnerViewModelsTest {
     @Test fun ordersBoardLoadsPerTabAndActs() = runTest {
         val vm = OwnerOrdersViewModel(1, repo)
         assertEquals(setOf(OrderStatus.PLACED), repo.requestedStatuses.last())
+        assertEquals(1, repo.requestedPages.last())
         vm.onIntent(OwnerOrdersIntent.Accept(5))
         assertEquals(listOf("accept5"), repo.calls)
         vm.onIntent(OwnerOrdersIntent.SelectTab(OrderTab.PREPARING))
         assertEquals(setOf(OrderStatus.ACCEPTED, OrderStatus.PREPARING), repo.requestedStatuses.last())
         vm.onIntent(OwnerOrdersIntent.Advance(anOrder(5, OrderStatus.PREPARING)))
         assertEquals("status5=READY_FOR_PICKUP", repo.calls.last())
+    }
+
+    @Test fun doneOrdersCanNavigateBetweenPages() = runTest {
+        repo.orders = ApiResult.Success(OrderPage(listOf(anOrder(5)), 1, 50, 101))
+        val vm = OwnerOrdersViewModel(1, repo)
+        vm.onIntent(OwnerOrdersIntent.SelectTab(OrderTab.DONE))
+
+        assertEquals(3, vm.state.value.pageCount)
+        vm.onIntent(OwnerOrdersIntent.SelectPage(2))
+
+        assertEquals(2, repo.requestedPages.last())
+        assertEquals(2, vm.state.value.page)
+        assertEquals(101, vm.state.value.total)
+
+        vm.onIntent(OwnerOrdersIntent.SelectPage(4))
+        assertEquals(2, repo.requestedPages.last())
     }
 
     @Test fun advanceIsIgnoredWhenNoNextStep() = runTest {

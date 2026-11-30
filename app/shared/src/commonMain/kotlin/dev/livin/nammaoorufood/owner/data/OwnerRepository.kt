@@ -18,7 +18,7 @@ interface OwnerRepository {
     suspend fun setAcceptingOrders(id: Long, accepting: Boolean): ApiResult<HotelDto>
     suspend fun dashboard(): ApiResult<OwnerDashboardDto>
     suspend fun salesReport(period: String, from: String? = null, to: String? = null): ApiResult<OwnerSalesReportDto>
-    suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>): ApiResult<OrderPage>
+    suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>, page: Int = 1): ApiResult<OrderPage>
     suspend fun accept(orderId: Long): ApiResult<OrderDto>
     suspend fun reject(orderId: Long): ApiResult<OrderDto>
     suspend fun updateStatus(orderId: Long, status: OrderStatus): ApiResult<OrderDto>
@@ -66,10 +66,11 @@ class KtorOwnerRepository(private val client: HttpClient) : OwnerRepository {
         to?.let { parameter("to", it) }
     }
 
-    override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>) = client.apiCall<OrderPage> {
+    override suspend fun orders(hotelId: Long, statuses: Set<OrderStatus>, page: Int) = client.apiCall<OrderPage> {
         url.path("owner/orders")
         parameter("hotelId", hotelId)
         parameter("status", statuses.joinToString(",") { it.name })
+        parameter("page", page)
         parameter("pageSize", 50)
     }
 

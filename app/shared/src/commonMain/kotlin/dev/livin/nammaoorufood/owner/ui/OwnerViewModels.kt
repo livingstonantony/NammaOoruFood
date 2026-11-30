@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // ---- Hotel (profile, onboarding, hours, accepting switch) ----
@@ -342,12 +343,20 @@ fun OrderStatus.nextStep(): Pair<OrderStatus, String>? = when (this) {
 data class OwnerOrdersState(
     val tab: OrderTab = OrderTab.INCOMING,
     val orders: Load<List<OrderDto>> = Load.Loading,
+    val page: Int = 1,
+    val pageSize: Int = 50,
+    val total: Int = 0,
+    val isPageLoading: Boolean = false,
     val busy: Set<Long> = emptySet(),
     val message: String? = null,
-)
+) {
+    val pageCount: Int
+        get() = if (total <= 0) 1 else (total - 1) / pageSize.coerceAtLeast(1) + 1
+}
 
 sealed interface OwnerOrdersIntent {
     data class SelectTab(val tab: OrderTab) : OwnerOrdersIntent
+    data class SelectPage(val page: Int) : OwnerOrdersIntent
     data object Refresh : OwnerOrdersIntent
     data class Accept(val orderId: Long) : OwnerOrdersIntent
     data class Reject(val orderId: Long) : OwnerOrdersIntent
@@ -362,6 +371,10 @@ class OwnerOrdersViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(OwnerOrdersState())
     val state: StateFlow<OwnerOrdersState> = _state.asStateFlow()
+    private var ordersRequestId = 0
+    private var ordersRequestJob: Job? = null
+    private var requestedTab: OrderTab? = null
+    private var requestedPage: Int? = null
 
     init {
         refresh()
@@ -377,8 +390,24 @@ class OwnerOrdersViewModel(
     fun onIntent(intent: OwnerOrdersIntent) {
         when (intent) {
             is OwnerOrdersIntent.SelectTab -> {
-                _state.update { it.copy(tab = intent.tab, orders = Load.Loading) }
-                refresh()
+                if (_state.value.tab == intent.tab) {
+                    refresh()
+                } else {
+                    _state.update {
+                        it.copy(
+                            tab = intent.tab,
+                            orders = Load.Loading,
+                            page = 1,
+                            total = 0,
+                            isPageLoading = false,
+                            message = null,
+                        )
+                    }
+                    loadPage(1)
+                }
+            }
+            is OwnerOrdersIntent.SelectPage -> {
+                if (_state.value.tab == OrderTab.DONE) loadPage(intent.page)
             }
             OwnerOrdersIntent.Refresh -> refresh()
             is OwnerOrdersIntent.Accept -> act(intent.orderId) { repo.accept(intent.orderId) }
@@ -392,16 +421,52 @@ class OwnerOrdersViewModel(
     }
 
     private fun refresh() {
-        val requested = _state.value.tab
-        viewModelScope.launch {
-            val r = repo.orders(hotelId, requested.statuses)
-            _state.update { s ->
-                when {
-                    s.tab != requested -> s // a newer tab selection owns the list now
-                    r is ApiResult.Success -> s.copy(orders = Load.Success(r.value.items))
-                    s.orders is Load.Success -> s
-                    else -> s.copy(orders = Load.Error(r.errorMessage()))
+        val current = _state.value
+        if (!current.isPageLoading) loadPage(current.page)
+    }
+
+    private fun loadPage(page: Int) {
+        val current = _state.value
+        if (page !in 1..current.pageCount) return
+        val tab = current.tab
+        if (current.isPageLoading && requestedTab == tab && requestedPage == page) return
+
+        val requestId = ++ordersRequestId
+        ordersRequestJob?.cancel()
+        requestedTab = tab
+        requestedPage = page
+        _state.update {
+            it.copy(
+                isPageLoading = true,
+                message = null,
+                orders = if (it.orders is Load.Success) it.orders else Load.Loading,
+            )
+        }
+        ordersRequestJob = viewModelScope.launch {
+            val result = repo.orders(hotelId, tab.statuses, page)
+            _state.update { state ->
+                if (requestId != ordersRequestId || state.tab != tab) {
+                    state
+                } else if (result is ApiResult.Success) {
+                    state.copy(
+                        orders = Load.Success(result.value.items),
+                        page = result.value.page,
+                        pageSize = result.value.pageSize,
+                        total = result.value.total,
+                        isPageLoading = false,
+                    )
+                } else if (state.orders is Load.Success) {
+                    state.copy(isPageLoading = false, message = result.errorMessage())
+                } else {
+                    state.copy(
+                        orders = Load.Error(result.errorMessage()),
+                        isPageLoading = false,
+                    )
                 }
+            }
+            if (requestId == ordersRequestId) {
+                requestedTab = null
+                requestedPage = null
             }
         }
     }
