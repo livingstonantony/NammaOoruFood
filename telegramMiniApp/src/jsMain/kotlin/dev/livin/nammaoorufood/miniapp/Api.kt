@@ -9,7 +9,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.js.Promise
 
-@Serializable data class AppConfig(val apiBaseUrl: String = "")
 @Serializable data class User(val id: Long, val displayName: String, val role: String)
 @Serializable data class Session(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long, val user: User)
 @Serializable data class InitRequest(val initData: String)
@@ -24,7 +23,15 @@ import kotlin.js.Promise
     val imageUrl: String? = null,
 )
 @Serializable data class HotelPage(val items: List<Hotel>, val page: Int, val pageSize: Int, val total: Int)
-@Serializable data class FoodItem(val id: Long, val name: String, val description: String? = null, val price: String, val quantityAvailable: Int? = null)
+@Serializable data class FoodItem(
+    val id: Long,
+    val name: String,
+    val description: String? = null,
+    val price: String,
+    val quantityAvailable: Int? = null,
+    val imageUrl: String? = null,
+    val available: Boolean = true,
+)
 @Serializable data class Menu(val items: List<FoodItem>)
 @Serializable data class OrderLine(val foodItemId: Long, val quantity: Int)
 @Serializable data class PlaceOrder(val hotelId: Long, val items: List<OrderLine>, val note: String? = null)
@@ -61,14 +68,14 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
     private suspend fun request(path: String, method: String = "GET", body: String? = null, key: String? = null): String {
         val token = session.accessToken
         val first = send(base + path, method, body, token, key)
-        if (first.status != 401) return first.requireSuccess()
+        if (first.status != 401) return first.requireJsonSuccess("API endpoint $path")
         refreshLock.withLock {
             if (session.accessToken == token) {
                 val response = send(base + "/auth/refresh", "POST", json.encodeToString(RefreshRequest(session.refreshToken)))
-                session = json.decodeFromString(response.requireSuccess())
+                session = json.decodeFromString(response.requireJsonSuccess("Session refresh"))
             }
         }
-        return send(base + path, method, body, session.accessToken, key).requireSuccess()
+        return send(base + path, method, body, session.accessToken, key).requireJsonSuccess("API endpoint $path")
     }
 
     companion object {
@@ -76,8 +83,7 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
 
         suspend fun connect(initData: String): CustomerApi {
             if (initData.isBlank()) throw ApiException(0, "Open this app from Telegram to sign in.")
-            val base = Config.apiBaseUrl
-            println("API base URL: $base")
+            val base = Config.apiBaseUrl.trim()
             val url = js("new URL(base || window.location.origin, window.location.origin)")
             val protocol = url.protocol as String
             val host = url.hostname as String
@@ -93,7 +99,7 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
             }
 
             val response = send(origin + "/auth/telegram", "POST", json.encodeToString(InitRequest(initData)))
-            val session = json.decodeFromString<Session>(response.requireSuccess())
+            val session = json.decodeFromString<Session>(response.requireJsonSuccess("Telegram sign-in"))
             if (session.user.role != "CUSTOMER") throw ApiException(0, "A customer account is required.")
             return CustomerApi(origin, session)
         }
@@ -104,6 +110,14 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
                 val message = try { json.decodeFromString<ApiError>(body).message } catch (_: IllegalArgumentException) { "Request failed. Please try again." }
                 throw ApiException(status, message)
             }
+
+            fun requireJsonSuccess(endpoint: String): String {
+                val responseBody = requireSuccess()
+                if (!responseBody.trimStart().startsWith("{")) {
+                    throw ApiException(status, "$endpoint returned HTML or an invalid response instead of JSON. Check the deployed Mini App/API URL.")
+                }
+                return responseBody
+            }
         }
 
         private suspend fun send(url: String, method: String = "GET", body: String? = null, token: String? = null, key: String? = null): Response {
@@ -111,7 +125,7 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
             options.method = method
             val headers = js("({})")
             if (body != null) { headers["Content-Type"] = "application/json"; options.body = body }
-            if (token != null) headers.Authorization = "Bearer $token"
+            if (token != null) headers["Authorization"] = "Bearer " + token
             if (key != null) headers["Idempotency-Key"] = key
             options.headers = headers
             options.credentials = "omit"

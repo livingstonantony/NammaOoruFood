@@ -96,12 +96,11 @@ The estimated cart total can differ from the final server-calculated total.
 1. Build the production static site with `kobweb export --notty --layout static --path telegramMiniApp`. The output is
    `telegramMiniApp/.kobweb/site/`. This requires the Kobweb CLI; a development bundle can also be built with
    `./gradlew :telegramMiniApp:jsBrowserDevelopmentWebpack`.
-2. Host the exported files at the root of an HTTPS origin. Edit the **deployed** `mini-app-config.json` to set the
-   public server origin, for example `{"apiBaseUrl":"https://api.example.com"}`. Use an empty value only when the
-   API is reverse-proxied at the same origin. The value must be an origin without a path; HTTP is accepted only for
-   `localhost` or `127.0.0.1`. Configure the server's `CORS_ALLOWED_ORIGINS` with the exact Mini App origin. For a
-   local build, the initial configuration lives at `telegramMiniApp/src/jsMain/resources/public/mini-app-config.json`;
-   `http://localhost:8080` works when both browser and server run on the same machine.
+2. Host the exported files at the root of an HTTPS origin. Set the public API origin in
+   `telegramMiniApp/src/jsMain/kotlin/dev/livin/nammaoorufood/miniapp/Config.kt` before building. It must be an
+   origin without a path; HTTP is accepted only for `localhost` or `127.0.0.1`. Configure the server's
+   `CORS_ALLOWED_ORIGINS` with the exact Mini App origin. The API origin is compiled into the app; editing a
+   deployed `mini-app-config.json` does not change it.
 3. Configure that HTTPS URL as the bot's menu button or main Mini App in BotFather. The app must be opened from
    Telegram to receive signed init data; opening it directly in a browser does not sign a user in. For local
    development, `kobweb run --notty --foreground --path telegramMiniApp` serves the module on port 8083; use a
@@ -124,8 +123,8 @@ settings, a **test bot** token, and `TELEGRAM_MINI_APP_URL=https://pulsate-shade
 Keep the ngrok tunnel running to port 8083, then send `/start` to the bot and select **Open Mini App**.
 The bot token is the only setting automatically read from `.env` by Gradle; export `TELEGRAM_MINI_APP_URL` in the
 server environment. Mock orders are not saved to the backend and cannot trigger bot updates or owner actions.
-The mock URL is rejected in production. For real orders, remove `?mock=true`, configure a separate public HTTPS
-API origin in the deployed `mini-app-config.json`, and use the same bot token for the backend and BotFather.
+The mock URL is rejected in production. For real orders, remove `?mock=true`, configure a public HTTPS API origin
+in `Config.kt`, rebuild and redeploy the Mini App, and use the same bot token for the backend and BotFather.
 
 ### Resetting a development database
 

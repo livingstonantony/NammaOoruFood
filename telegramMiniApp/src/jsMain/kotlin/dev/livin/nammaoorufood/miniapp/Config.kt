@@ -1,6 +1,5 @@
 package dev.livin.nammaoorufood.miniapp
 
 object Config {
-    val apiBaseUrl: String
-        get() = "https://gulf-variance-pike-folk.trycloudflare.com"
+    const val apiBaseUrl = "https://vintage-headers-queue-discipline.trycloudflare.com"
 }

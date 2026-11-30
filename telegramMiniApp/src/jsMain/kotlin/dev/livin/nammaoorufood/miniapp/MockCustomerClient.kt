@@ -18,12 +18,12 @@ class MockCustomerClient : CustomerClient {
     )
     private val menus = mapOf(
         1L to listOf(
-            FoodItem(101, "Idli", "Served with chutney and sambar", "40.00", 20),
-            FoodItem(102, "Dosa", "Crisp dosa with chutney", "60.00", 20),
-            FoodItem(103, "Filter coffee", price = "25.00", quantityAvailable = 20),
+            FoodItem(101, "Idli", "Served with chutney and sambar", "40.00", 20, imageUrl = "https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300"),
+            FoodItem(102, "Dosa", "Crisp dosa with chutney", "60.00", 20, imageUrl = "https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=300"),
+            FoodItem(103, "Filter coffee", price = "25.00", quantityAvailable = 20, imageUrl = "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=300"),
         ),
         2L to listOf(
-            FoodItem(201, "Vegetable meals", "Rice, vegetables and sambar", "90.00", 20),
+            FoodItem(201, "Vegetable meals", "Rice, vegetables and sambar", "90.00", 20, imageUrl = "https://images.unsplash.com/photo-1610192244261-3f33de3f55e4?w=300"),
             FoodItem(202, "Lemon rice", price = "55.00", quantityAvailable = 20),
         ),
     )

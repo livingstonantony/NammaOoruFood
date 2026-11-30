@@ -13,18 +13,22 @@ class CustomerApiTest {
         val original = window.asDynamic().fetch
         val urls = mutableListOf<String>()
         var authBody = ""
+        val authHeaders = mutableListOf<String>()
         val fakeFetch: (String, dynamic) -> Promise<dynamic> = { url, options ->
             urls.add(url)
             val response = js("({})")
             response.status = 200
-            val body = when (url) {
-                "/mini-app-config.json" -> """{"apiBaseUrl":"https://api.example.com"}"""
-                "https://api.example.com/auth/telegram" -> {
+            val body = when {
+                url == "https://vintage-headers-queue-discipline.trycloudflare.com/auth/telegram" -> {
                     authBody = options.body as String
                     """{"accessToken":"access","refreshToken":"refresh","expiresInSeconds":900,"user":{"id":1,"displayName":"Ravi","role":"CUSTOMER"}}"""
                 }
-                "https://api.example.com/hotels?openOnly=true&page=1&pageSize=20" ->
-                    """{"items":[],"page":1,"pageSize":20,"total":0}"""
+                url.endsWith("/hotels/7/menu") ->
+                    """{"categories":[],"items":[{"id":7,"name":"Chicken Biryani","price":"180.00","available":true,"quantityAvailable":null,"trackInventory":false,"imageUrl":"https://ik.imagekit.io/example/biryani.jpg"}]}"""
+                url.contains("/hotels?openOnly=true&page=1&pageSize=20") ->
+                    """{"items":[],"page":1,"pageSize":20,"total":0}""".also {
+                        authHeaders.add(options.headers.Authorization as String)
+                    }
                 else -> error("Unexpected request: $url")
             }
             val text: () -> Promise<String> = { Promise.resolve(body) }
@@ -36,9 +40,19 @@ class CustomerApiTest {
             val client = CustomerApi.connect("signed-init-data")
             assertEquals(1L, client.customerId)
             assertEquals(0, client.hotels(1).total)
+            val item = client.menu(7).items.single()
+            assertEquals("https://ik.imagekit.io/example/biryani.jpg", item.imageUrl)
+            assertEquals(true, item.available)
             assertEquals("""{"initData":"signed-init-data"}""", authBody)
-            assertEquals(listOf("/mini-app-config.json", "https://api.example.com/auth/telegram",
-                "https://api.example.com/hotels?openOnly=true&page=1&pageSize=20"), urls)
+            assertEquals(listOf("Bearer " + "access"), authHeaders)
+            assertEquals(
+                listOf(
+                    "https://vintage-headers-queue-discipline.trycloudflare.com/auth/telegram",
+                    "https://vintage-headers-queue-discipline.trycloudflare.com/hotels?openOnly=true&page=1&pageSize=20",
+                    "https://vintage-headers-queue-discipline.trycloudflare.com/hotels/7/menu",
+                ),
+                urls,
+            )
         } finally {
             window.asDynamic().fetch = original
         }
@@ -70,11 +84,11 @@ class CustomerApiTest {
         }
         window.asDynamic().fetch = fakeFetch
         try {
-            val api = CustomerApi("https://api.example.com", Session("old", "refresh", 900, User(1, "Ravi", "CUSTOMER")))
+            val api = CustomerApi(Config.apiBaseUrl, Session("old", "refresh", 900, User(1, "Ravi", "CUSTOMER")))
             val result = api.place(PlaceOrder(2, listOf(OrderLine(3, 1))), "retry-key-123456")
             assertEquals(42L, result.id)
             assertEquals(listOf("retry-key-123456", "retry-key-123456"), keys)
-            assertEquals(listOf("Bearer old", "Bearer new"), tokens)
+            assertEquals(listOf("old", "new").map { "Bearer " + it }, tokens)
             assertEquals(1, refreshCount)
         } finally {
             window.asDynamic().fetch = original

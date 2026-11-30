@@ -15,6 +15,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .card { background: white; border: 1px solid #e6ebe5; border-radius: 16px; padding: 16px; margin-bottom: 10px; box-shadow: 0 3px 14px #1d44230a; }
 .hotel-image { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.menu-item-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.food-thumbnail-container { position: relative; width: 64px; height: 64px; min-width: 64px; min-height: 64px; border-radius: 12px; overflow: hidden; background: #e6ebe5; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.food-thumbnail { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 12px; opacity: 0; transition: opacity .15s ease-in; }
+.food-thumbnail.loaded { opacity: 1; }
+.food-thumbnail-placeholder { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #e6ebe5; color: #66776e; font-size: 1.5rem; user-select: none; }
+.menu-item-info { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.unavailable { color: #923e2e; font-size: .8rem; font-weight: 650; }
 .stack { display: grid; gap: 8px; }
 .badge { color: #257447; background: #e8f5e9; border-radius: 20px; font-size: .75rem; font-weight: 700; padding: 5px 9px; white-space: nowrap; }
 .button { border: 0; border-radius: 10px; background: #236d4b; color: white; padding: 10px 15px; font-weight: 650; }
