@@ -289,63 +289,264 @@ fun HotelFormScreen(
     var address by remember(hotel?.id) { mutableStateOf(hotel?.address.orEmpty()) }
     var phone by remember(hotel?.id) { mutableStateOf(hotel?.phone.orEmpty()) }
     var rows by remember(hotel?.id, hotel?.operatingHours) { mutableStateOf(hoursRowsOf(hotel?.operatingHours.orEmpty())) }
+    var screen by remember(hotel?.id) { mutableStateOf(HotelManagementScreen.HOME) }
     val scope = rememberCoroutineScope()
     var loggingOut by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle(if (hotel == null) "Set up your hotel" else "Hotel")
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (hotel == null) Text("Add your hotel details. An admin must approve it before customers can order.")
-            if (hotel != null) {
-                AppCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Accepting orders", style = MaterialTheme.typography.titleMedium)
-                            Text(if (hotel.isOpen) "Open now" else "Not open to customers right now", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Switch(hotel.acceptingOrders, { vm.onIntent(OwnerHotelIntent.SetAccepting(hotel.id, it)) }, enabled = !saving)
-                    }
-                }
-            }
-            OutlinedTextField(name, { name = it }, label = { Text("Hotel name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(description, { description = it }, label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth())
-            OwnerImageControls(vm.image, enabled = !saving)
-            OutlinedTextField(address, { address = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(phone, { phone = it }, label = { Text("Phone (optional)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-            Button(
-                enabled = !saving,
-                onClick = {
-                    if (hotel == null) vm.onIntent(OwnerHotelIntent.CreateHotel(name, description, address, phone))
-                    else vm.onIntent(OwnerHotelIntent.UpdateHotel(hotel.id, name, description, address, phone))
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text(if (saving) "Saving…" else if (hotel == null) "Create hotel" else "Save details") }
+    val requestLogout = { confirmLogout = true }
+    val logout: () -> Unit = {
+        confirmLogout = false
+        loggingOut = true
+        scope.launch { session.logout() }
+    }
+    val navigateTo: (HotelManagementScreen) -> Unit = { destination ->
+        vm.onIntent(OwnerHotelIntent.DismissMessage)
+        screen = destination
+    }
 
-            if (hotel != null) {
-                Text("Operating hours", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("24-hour time, e.g. 18:00 to 23:00. Leave both blank for a closed day.", style = MaterialTheme.typography.bodyMedium)
-                rows.forEachIndexed { i, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(DAY_NAMES[i].take(3), Modifier.width(40.dp))
-                        OutlinedTextField(row.opens, { v -> rows = rows.toMutableList().also { it[i] = row.copy(opens = v) } },
-                            label = { Text("Opens") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(row.closes, { v -> rows = rows.toMutableList().also { it[i] = row.copy(closes = v) } },
-                            label = { Text("Closes") }, singleLine = true, modifier = Modifier.weight(1f))
-                    }
-                }
-                Button(enabled = !saving, onClick = { vm.onIntent(OwnerHotelIntent.SetHours(hotel.id, rows)) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save hours") }
-            }
-            message?.let {
-                Text(it, color = if (it == "Saved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            }
-            OutlinedButton(
-                enabled = !loggingOut,
-                onClick = { loggingOut = true; scope.launch { session.logout() } },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Log out") }
+    when {
+        hotel == null -> HotelDetailsEditor(
+            hotel = null,
+            saving = saving,
+            message = message,
+            vm = vm,
+            name = name,
+            onNameChange = { name = it },
+            description = description,
+            onDescriptionChange = { description = it },
+            address = address,
+            onAddressChange = { address = it },
+            phone = phone,
+            onPhoneChange = { phone = it },
+            onSave = { vm.onIntent(OwnerHotelIntent.CreateHotel(name, description, address, phone)) },
+            onLogout = requestLogout,
+            loggingOut = loggingOut,
+            modifier = modifier,
+        )
+        else -> when (screen) {
+            HotelManagementScreen.HOME -> HotelManagementHome(
+                hotel = hotel,
+                saving = saving,
+                message = message,
+                loggingOut = loggingOut,
+                onAcceptingChange = { vm.onIntent(OwnerHotelIntent.SetAccepting(hotel.id, it)) },
+                onDetails = { navigateTo(HotelManagementScreen.DETAILS) },
+                onHours = { navigateTo(HotelManagementScreen.HOURS) },
+                onLogout = requestLogout,
+                modifier = modifier,
+            )
+            HotelManagementScreen.DETAILS -> HotelDetailsEditor(
+                hotel = hotel,
+                saving = saving,
+                message = message,
+                vm = vm,
+                name = name,
+                onNameChange = { name = it },
+                description = description,
+                onDescriptionChange = { description = it },
+                address = address,
+                onAddressChange = { address = it },
+                phone = phone,
+                onPhoneChange = { phone = it },
+                onSave = { vm.onIntent(OwnerHotelIntent.UpdateHotel(hotel.id, name, description, address, phone)) },
+                onBack = { navigateTo(HotelManagementScreen.HOME) },
+                modifier = modifier,
+            )
+            HotelManagementScreen.HOURS -> HotelHoursEditor(
+                rows = rows,
+                onRowsChange = { rows = it },
+                saving = saving,
+                message = message,
+                onSave = { vm.onIntent(OwnerHotelIntent.SetHours(hotel.id, rows)) },
+                onBack = { navigateTo(HotelManagementScreen.HOME) },
+                modifier = modifier,
+            )
         }
     }
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Log out?") },
+            text = { Text("You will need to sign in again to manage your hotel.") },
+            confirmButton = {
+                TextButton(onClick = logout, enabled = !loggingOut) { Text("Log out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+private enum class HotelManagementScreen {
+    HOME,
+    DETAILS,
+    HOURS,
+}
+
+@Composable
+private fun HotelManagementHome(
+    hotel: HotelDto,
+    saving: Boolean,
+    message: String?,
+    loggingOut: Boolean,
+    onAcceptingChange: (Boolean) -> Unit,
+    onDetails: () -> Unit,
+    onHours: () -> Unit,
+    onLogout: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        ScreenTitle("Hotel")
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Manage your hotel settings")
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Accepting orders", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (hotel.isOpen) "Open now" else "Not open to customers right now",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Switch(hotel.acceptingOrders, onAcceptingChange, enabled = !saving)
+                }
+                message?.let { HotelFormMessage(it) }
+            }
+            HotelSectionCard(
+                title = "Hotel details",
+                description = hotel.name,
+                onClick = onDetails,
+            )
+            HotelSectionCard(
+                title = "Operating hours",
+                description = "Set opening and closing times for each day.",
+                onClick = onHours,
+            )
+            OutlinedButton(
+                enabled = !loggingOut,
+                onClick = onLogout,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text(if (loggingOut) "Logging out…" else "Log out") }
+        }
+    }
+}
+
+@Composable
+private fun HotelSectionCard(title: String, description: String, onClick: () -> Unit) {
+    AppCard(onClick = onClick) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(description, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun HotelDetailsEditor(
+    hotel: HotelDto?,
+    saving: Boolean,
+    message: String?,
+    vm: OwnerHotelViewModel,
+    name: String,
+    onNameChange: (String) -> Unit,
+    description: String,
+    onDescriptionChange: (String) -> Unit,
+    address: String,
+    onAddressChange: (String) -> Unit,
+    phone: String,
+    onPhoneChange: (String) -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier,
+    onBack: (() -> Unit)? = null,
+    onLogout: (() -> Unit)? = null,
+    loggingOut: Boolean = false,
+) {
+    Column(modifier.fillMaxSize()) {
+        ScreenTitle(if (hotel == null) "Set up your hotel" else "Hotel details", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (hotel == null) Text("Add your hotel details. An admin must approve it before customers can order.")
+            OutlinedTextField(name, onNameChange, label = { Text("Hotel name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(description, onDescriptionChange, label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth())
+            OwnerImageControls(vm.image, enabled = !saving)
+            OutlinedTextField(address, onAddressChange, label = { Text("Address") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                phone,
+                onPhoneChange,
+                label = { Text("Phone (optional)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(if (saving) "Saving…" else if (hotel == null) "Create hotel" else "Save details")
+            }
+            message?.let { HotelFormMessage(it) }
+            onLogout?.let {
+                OutlinedButton(
+                    enabled = !loggingOut,
+                    onClick = it,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text(if (loggingOut) "Logging out…" else "Log out") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HotelHoursEditor(
+    rows: List<HoursRow>,
+    onRowsChange: (List<HoursRow>) -> Unit,
+    saving: Boolean,
+    message: String?,
+    onSave: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        ScreenTitle("Operating hours", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("24-hour time, e.g. 18:00 to 23:00. Leave both blank for a closed day.", style = MaterialTheme.typography.bodyMedium)
+            rows.forEachIndexed { i, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(DAY_NAMES[i].take(3), Modifier.width(40.dp))
+                    OutlinedTextField(
+                        row.opens,
+                        { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(opens = value) }) },
+                        label = { Text("Opens") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        row.closes,
+                        { value -> onRowsChange(rows.toMutableList().also { it[i] = row.copy(closes = value) }) },
+                        label = { Text("Closes") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Button(onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(if (saving) "Saving…" else "Save hours")
+            }
+            message?.let { HotelFormMessage(it) }
+        }
+    }
+}
+
+@Composable
+private fun HotelFormMessage(message: String) {
+    Text(message, color = if (message == "Saved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
