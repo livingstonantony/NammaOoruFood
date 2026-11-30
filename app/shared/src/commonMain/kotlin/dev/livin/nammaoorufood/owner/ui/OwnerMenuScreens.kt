@@ -27,6 +27,7 @@ import dev.livin.nammaoorufood.customer.ui.*
 import dev.livin.nammaoorufood.network.CategoryDto
 import dev.livin.nammaoorufood.network.FoodItemDto
 import dev.livin.nammaoorufood.network.HotelDto
+import dev.livin.nammaoorufood.ui.ThemeModePicker
 import kotlinx.coroutines.launch
 
 @Composable
@@ -464,6 +465,7 @@ private fun HotelManagementHome(
                 description = "Set opening and closing times for each day.",
                 onClick = onHours,
             )
+            AppCard { ThemeModePicker() }
             OutlinedButton(
                 enabled = !loggingOut,
                 onClick = onLogout,

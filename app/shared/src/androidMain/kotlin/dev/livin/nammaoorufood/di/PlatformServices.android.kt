@@ -2,26 +2,52 @@ package dev.livin.nammaoorufood.di
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import dev.livin.nammaoorufood.auth.DataStoreSessionStore
 import dev.livin.nammaoorufood.auth.SessionStore
+import dev.livin.nammaoorufood.settings.DataStoreThemePreferenceStore
+import dev.livin.nammaoorufood.settings.ThemePreferenceStore
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import okio.Path.Companion.toPath
 
-fun createAndroidDataStore(context: Context): DataStore<Preferences> =
+private fun createAndroidDataStore(context: Context): DataStore<Preferences> =
     PreferenceDataStoreFactory.createWithPath(
         produceFile = { context.applicationContext.filesDir.resolve("namma_session.preferences_pb").absolutePath.toPath() }
     )
 
+private object AndroidDataStore {
+    @Volatile
+    private var instance: DataStore<Preferences>? = null
+
+    fun get(context: Context): DataStore<Preferences> = instance ?: synchronized(this) {
+        instance ?: createAndroidDataStore(context.applicationContext).also { instance = it }
+    }
+}
+
 private class AndroidPlatformServices(context: Context) : PlatformServices {
-    override val sessionStore: SessionStore = DataStoreSessionStore(createAndroidDataStore(context))
+    private val preferenceDataStore = AndroidDataStore.get(context)
+    override val sessionStore: SessionStore = DataStoreSessionStore(preferenceDataStore)
+    override val themePreferenceStore: ThemePreferenceStore = DataStoreThemePreferenceStore(preferenceDataStore)
     override val engine: HttpClientEngine = OkHttp.create()
+    override val supportsDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    @Composable
+    override fun dynamicColorScheme(isDarkTheme: Boolean): ColorScheme? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val context = LocalContext.current
+        return if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    }
+
     // Set by the app manifest from the `nammaApiUrl` Gradle property; 10.0.2.2 is the host machine from the emulator.
     override val baseUrl: String = run {
         val rawUrl = runCatching {

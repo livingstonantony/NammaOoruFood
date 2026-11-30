@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.Preferences
 import dev.livin.nammaoorufood.auth.DataStoreSessionStore
 import dev.livin.nammaoorufood.auth.SessionStore
 import dev.livin.nammaoorufood.auth.StoredSession
+import dev.livin.nammaoorufood.settings.DataStoreThemePreferenceStore
+import dev.livin.nammaoorufood.settings.ThemePreferenceStore
 import dev.livin.nammaoorufood.network.ApiJson
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
@@ -84,7 +86,9 @@ fun createJvmDataStore(
 )
 
 private class JvmPlatformServices : PlatformServices {
-    override val sessionStore: SessionStore = DataStoreSessionStore(createJvmDataStore())
+    private val preferenceDataStore = createJvmDataStore()
+    override val sessionStore: SessionStore = DataStoreSessionStore(preferenceDataStore)
+    override val themePreferenceStore: ThemePreferenceStore = DataStoreThemePreferenceStore(preferenceDataStore)
     override val engine: HttpClientEngine = CIO.create()
     override val baseUrl = System.getenv("NAMMA_API_URL") ?: "http://localhost:8080"
 }

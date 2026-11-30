@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.livin.nammaoorufood.AppVariant
 import dev.livin.nammaoorufood.network.Role
+import dev.livin.nammaoorufood.ui.ThemeModePicker
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -32,6 +33,9 @@ fun LoginContent(state: LoginState, notice: String?, role: Role, onIntent: (Logi
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ThemeModePicker(showTitle = false)
+            }
             Text(if (state.registering) "Create account" else "Login", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             Text(if (state.registering) "Register as ${if (role == Role.HOTEL_OWNER) "a hotel owner" else "a customer"}" else "Sign in to continue", style = MaterialTheme.typography.bodyLarge)

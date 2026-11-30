@@ -17,6 +17,7 @@ import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.customer.data.Load
 import dev.livin.nammaoorufood.customer.ui.*
 import dev.livin.nammaoorufood.network.*
+import dev.livin.nammaoorufood.ui.ThemeModePicker
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -42,6 +43,7 @@ fun AdminApp(user: UserDto, session: SessionManager) {
                     Text("Namma Ooru Food · Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text("Signed in as ${user.displayName}", style = MaterialTheme.typography.bodyMedium)
                 }
+                ThemeModePicker(showTitle = false)
                 OutlinedButton(enabled = !loggingOut, onClick = { loggingOut = true; scope.launch { session.logout() } }) { Text("Log out") }
             }
             PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 8.dp) {

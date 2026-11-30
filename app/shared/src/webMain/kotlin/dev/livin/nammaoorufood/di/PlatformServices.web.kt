@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.livin.nammaoorufood.auth.InMemorySessionStore
 import dev.livin.nammaoorufood.auth.SessionStore
+import dev.livin.nammaoorufood.settings.BrowserThemePreferenceStore
+import dev.livin.nammaoorufood.settings.ThemePreferenceStore
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.js.Js
 import kotlinx.browser.window
@@ -14,6 +16,7 @@ import kotlinx.browser.window
  */
 private class WebPlatformServices : PlatformServices {
     override val sessionStore: SessionStore = InMemorySessionStore()
+    override val themePreferenceStore: ThemePreferenceStore = BrowserThemePreferenceStore()
     override val engine: HttpClientEngine = Js.create()
     override val baseUrl: String = runCatching {
         val location = window.location

@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.network.NotificationDto
 import dev.livin.nammaoorufood.network.UserDto
+import dev.livin.nammaoorufood.ui.ThemeModePicker
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
@@ -166,6 +167,7 @@ fun ProfileScreen(user: UserDto, session: SessionManager) {
                 Text(user.displayName, style = MaterialTheme.typography.titleLarge)
                 user.username?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium) }
             }
+            AppCard { ThemeModePicker() }
             OutlinedButton(
                 enabled = !loggingOut,
                 onClick = { loggingOut = true; scope.launch { session.logout() } },

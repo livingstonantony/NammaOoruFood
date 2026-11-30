@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import dev.livin.nammaoorufood.auth.DataStoreSessionStore
 import dev.livin.nammaoorufood.auth.SessionStore
+import dev.livin.nammaoorufood.settings.DataStoreThemePreferenceStore
+import dev.livin.nammaoorufood.settings.ThemePreferenceStore
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.darwin.Darwin
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -32,7 +34,9 @@ fun createIosDataStore(): DataStore<Preferences> =
     )
 
 private class IosPlatformServices : PlatformServices {
-    override val sessionStore: SessionStore = DataStoreSessionStore(createIosDataStore())
+    private val preferenceDataStore = createIosDataStore()
+    override val sessionStore: SessionStore = DataStoreSessionStore(preferenceDataStore)
+    override val themePreferenceStore: ThemePreferenceStore = DataStoreThemePreferenceStore(preferenceDataStore)
     override val engine: HttpClientEngine = Darwin.create()
     // Overridable with a `NammaApiUrl` key in the app Info.plist.
     override val baseUrl = (NSBundle.mainBundle.objectForInfoDictionaryKey("NammaApiUrl") as? String)

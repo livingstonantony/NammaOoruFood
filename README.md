@@ -160,6 +160,7 @@ service, and use a managed MySQL with TLS. Never commit `.env`.
 ## Clients
 
 API base URL: Android `-PnammaApiUrl=https://api.example.com` (default emulator `10.0.2.2:8080`), iOS `NammaApiUrl` Info.plist key, desktop `NAMMA_API_URL` env var (all default to localhost). Web is still hardcoded to `localhost:8080`.
+All Compose clients provide Light, Dark, System settings, and Dynamic appearance options. The choice is saved on the device/browser. Dynamic colors are available on Android 12 and newer and use the system palette for both light and dark appearances.
 Session storage: Android Keystore, iOS Keychain, encrypted file on desktop, **memory only on web** (a page reload signs out).
 
 Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); the order number is the pickup reference for customers and hotels;

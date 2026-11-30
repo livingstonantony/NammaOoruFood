@@ -1,6 +1,7 @@
 package dev.livin.nammaoorufood
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,18 +26,46 @@ import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.owner.ui.OwnerApp
 import dev.livin.nammaoorufood.admin.ui.AdminApp
 import dev.livin.nammaoorufood.ui.NammaTheme
+import dev.livin.nammaoorufood.ui.ProvideThemeSettings
 import dev.livin.nammaoorufood.ui.SplashScreen
+import dev.livin.nammaoorufood.ui.ThemeSettingsState
 import dev.livin.nammaoorufood.ui.login.LoginScreen
+import dev.livin.nammaoorufood.settings.ThemeMode
 import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
 
 @Composable
 fun App(variant: AppVariant = AppVariant.CUSTOMER) {
     val platform = rememberPlatformServices()
+    val storedThemeMode by platform.themePreferenceStore.mode.collectAsState(ThemeMode.SYSTEM)
+    val themeMode = if (storedThemeMode == ThemeMode.DYNAMIC && !platform.supportsDynamicColor) {
+        ThemeMode.SYSTEM
+    } else {
+        storedThemeMode
+    }
+    val systemDarkTheme = isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM, ThemeMode.DYNAMIC -> systemDarkTheme
+    }
+    val dynamicColorScheme = if (themeMode == ThemeMode.DYNAMIC && platform.supportsDynamicColor) {
+        platform.dynamicColorScheme(darkTheme)
+    } else {
+        null
+    }
+    val scope = rememberCoroutineScope()
+    val themeSettings = ThemeSettingsState(
+        mode = themeMode,
+        dynamicColorAvailable = platform.supportsDynamicColor,
+        onModeSelected = { mode -> scope.launch { platform.themePreferenceStore.setMode(mode) } },
+    )
     KoinApplication(application = { modules(appModule(platform)) }) {
-        NammaTheme {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                AuthGate(variant)
+        NammaTheme(darkTheme = darkTheme, dynamicColorScheme = dynamicColorScheme) {
+            ProvideThemeSettings(themeSettings) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AuthGate(variant)
+                }
             }
         }
     }

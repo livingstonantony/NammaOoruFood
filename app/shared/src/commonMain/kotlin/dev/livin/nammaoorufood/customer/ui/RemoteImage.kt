@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -26,13 +26,21 @@ import coil3.compose.AsyncImage
 fun RemoteImage(url: String?, contentDescription: String, modifier: Modifier = Modifier) {
     val imageUrl = url?.trim()?.takeIf { it.isNotEmpty() }
     var loaded by remember(imageUrl) { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE5E5E5)), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
         if (!loaded) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFBDBDBD)),
+                Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Default.Image,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
         if (imageUrl != null) {
