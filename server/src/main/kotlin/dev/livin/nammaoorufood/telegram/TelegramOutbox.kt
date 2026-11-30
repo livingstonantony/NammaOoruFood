@@ -31,7 +31,7 @@ object TelegramOutbox {
             OrderStatus.ACCEPTED -> Triple(
                 "✅", "ORDER ACCEPTED",
                 "<b>$hotelName</b> has accepted your order and will prepare it shortly." +
-                    order.pickupToken?.let { "\n\n🎟️ <b>Pickup token</b>\n<code>$it</code>" }.orEmpty() +
+                    "\n\nUse the order number shown above when collecting your order." +
                     "\n\nWe’ll let you know when it’s ready.",
             )
             OrderStatus.REJECTED -> Triple(
@@ -45,8 +45,7 @@ object TelegramOutbox {
             OrderStatus.READY_FOR_PICKUP -> Triple(
                 "🔔", "READY FOR PICKUP",
                 "Your order at <b>$hotelName</b> is ready." +
-                    order.pickupToken?.let { "\n\n🎟️ <b>Pickup token</b>\n<code>$it</code>" }.orEmpty() +
-                    "\n\nShow your token when you collect your order.",
+                    "\n\nShow the order number above when you collect your order.",
             )
             OrderStatus.COMPLETED -> Triple(
                 "🎉", "ORDER COMPLETED",
@@ -60,7 +59,7 @@ object TelegramOutbox {
         return "$icon <b>$title</b>\n\n" +
             "━━━━━━━━━━━━━━━━━━\n\n" +
             "🧾 <b>Order Information</b>\n" +
-            "Order ID: #${order.id}\n" +
+            "Order Number: #${order.id}\n" +
             "Hotel: $hotelName\n\n" +
             "${orderSummary(order)}\n\n" +
             "━━━━━━━━━━━━━━━━━━\n\n" +

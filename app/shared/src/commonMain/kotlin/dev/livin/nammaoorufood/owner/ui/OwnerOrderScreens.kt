@@ -109,7 +109,7 @@ private fun OwnerOrderCard(order: OrderDto, busy: Boolean, onAccept: () -> Unit,
     AppCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
-                order.pickupToken?.let { "Token #$it" } ?: "Order #${order.id}",
+                "Order #${order.id}",
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             )
             StatusChip(order.status)

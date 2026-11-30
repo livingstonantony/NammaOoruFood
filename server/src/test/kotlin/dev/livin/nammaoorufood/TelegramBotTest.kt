@@ -61,7 +61,7 @@ class TelegramBotTest {
 
         for (status in OrderStatus.values()) {
             val message = TelegramOutbox.orderMessage(order.copy(status = status))
-            assertTrue(message.contains("Order ID: #14"), "$status message should include the order ID")
+            assertTrue(message.contains("Order Number: #14"), "$status message should include the order number")
             assertTrue(message.contains("Hotel: Deva Hotel"), "$status message should include the hotel")
             assertTrue(message.contains("<b>Dosa</b>\nQty: 2 × ₹25 = ₹50"), "$status message should include items")
             assertTrue(message.contains("<b>Masala &amp; Paneer</b>\nQty: 1 × ₹40 = ₹40"), "$status message should escape item names")
@@ -222,7 +222,7 @@ class TelegramBotTest {
             assertTrue(firstReceipt.contains("Payment Status: Pending"))
             assertTrue(firstReceipt.contains("/cancel ${first.id}"))
             assertTrue(messages.any { it.contains("ORDER CANCELLED") && it.contains("#${first.id}") })
-            assertTrue(messages.any { it.contains("ORDER ACCEPTED") && it.contains("Pickup token") })
+            assertTrue(messages.any { it.contains("ORDER ACCEPTED") && it.contains("order number shown above") })
             assertTrue(messages.any { it.contains("no longer be cancelled") })
             assertTrue(messages.any { it.contains("BEING PREPARED") })
             assertTrue(messages.any { it.contains("READY FOR PICKUP") })
@@ -237,6 +237,7 @@ class TelegramBotTest {
             assertTrue(statusNotifications.all { it.contains("🍽️ <b>ORDER SUMMARY</b>") })
             assertTrue(statusNotifications.all { it.contains("💰 <b>PRICE DETAILS</b>") })
             assertTrue(statusNotifications.all { it.contains("💳 <b>PAYMENT INFORMATION</b>") })
+            assertTrue(statusNotifications.all { it.contains("Order Number: #") && !it.contains("Pickup token") })
             assertTrue(fake.parseModes.any { it == "HTML" })
             assertTrue(fake.parseModes.any { it == null }, "Command replies should remain plain text")
             assertTrue(fake.messages.any { it.first == telegramId + 1 && it.second == "Order not found." })

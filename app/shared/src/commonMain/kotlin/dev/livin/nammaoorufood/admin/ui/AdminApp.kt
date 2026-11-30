@@ -273,7 +273,7 @@ private fun AdminOrdersScreen(vm: AdminOrdersViewModel) {
                                 Text("#${o.id} · ${o.hotelName}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 StatusChip(o.status)
                             }
-                            Text("${o.customerName} · ₹${o.total}${o.pickupToken?.let { " · Token #$it" }.orEmpty()}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${o.customerName} · ₹${o.total}", style = MaterialTheme.typography.bodyMedium)
                             Text(o.items.joinToString { "${it.quantity}× ${it.name}" }, style = MaterialTheme.typography.bodyMedium)
                         }
                     }

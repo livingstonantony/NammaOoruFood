@@ -1,6 +1,6 @@
 # Namma Ooru Food
 
-Pickup-only food ordering for village hotels: customers order ahead, hotels accept and prepare, customers collect with a token.
+Pickup-only food ordering for village hotels: customers order ahead, hotels accept and prepare, customers collect using the order number.
 Kotlin Multiplatform (Compose Multiplatform) clients plus a Ktor + MySQL backend.
 
 ## Modules
@@ -51,7 +51,7 @@ Use a dedicated disposable test database, never a development or production data
 * Customers and hotel owners can create accounts from their respective apps. Public registration creates only the
   corresponding customer or owner role; newly registered hotels still require administrator approval.
 * Order lifecycle: `PLACED → ACCEPTED → PREPARING → READY_FOR_PICKUP → COMPLETED`, or `PLACED → REJECTED`.
-  Pickup tokens are assigned on acceptance and numbered per hotel per day. Prices are always computed on the server.
+  The order number is the single pickup reference shown to customers and hotels. The server still assigns an internal pickup token on acceptance. Prices are always computed on the server.
 * A background job every 6 hours deletes refresh sessions expired/revoked more than 7 days ago, notifications older than
   90 days, and delivered or permanently failed Telegram outbox entries older than 90 days. Pending entries are retained.
   Orders are never deleted.
@@ -160,7 +160,7 @@ service, and use a managed MySQL with TLS. Never commit `.env`.
 API base URL: Android `-PnammaApiUrl=https://api.example.com` (default emulator `10.0.2.2:8080`), iOS `NammaApiUrl` Info.plist key, desktop `NAMMA_API_URL` env var (all default to localhost). Web is still hardcoded to `localhost:8080`.
 Session storage: Android Keystore, iOS Keychain, encrypted file on desktop, **memory only on web** (a page reload signs out).
 
-Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); pickup tokens are per hotel per day;
+Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); the order number is the single pickup reference shown to customers and hotels, while internal pickup tokens are per hotel per day;
 `REJECTED`, `CANCELLED` and `COMPLETED` are terminal; payment is at pickup.
 
 Known limitations: no native-app push notifications (order status and ready-for-pickup banners are polled every 5 s), web sessions are memory-only

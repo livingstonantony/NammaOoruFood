@@ -81,7 +81,8 @@ class NotificationTest {
         assertEquals(setOf(NotificationType.ORDER_ACCEPTED, NotificationType.ORDER_PREPARING, NotificationType.ORDER_READY), page.items.map { it.type }.toSet())
         assertEquals(3, page.unreadCount)
         val ready = page.items.first { it.type == NotificationType.ORDER_READY }
-        assertTrue(ready.message.contains("token 1"))
+        assertTrue(ready.message.contains("Show order #${o.id} at the counter."))
+        assertFalse(ready.message.contains("token", ignoreCase = true))
         assertEquals(o.id, ready.orderId)
 
         assertEquals(HttpStatusCode.NoContent, f.c.send<Unit>(HttpMethod.Post, "/notifications/${ready.id}/read", f.customer).status)

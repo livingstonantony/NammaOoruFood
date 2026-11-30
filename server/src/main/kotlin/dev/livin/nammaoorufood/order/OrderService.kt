@@ -168,10 +168,10 @@ class OrderService(
     // Written in the same transaction as the status change, so a notification exists iff the status was persisted.
     private fun notify(conn: java.sql.Connection, o: Order) {
         val (type, title, message) = when (o.status) {
-            OrderStatus.ACCEPTED -> Triple(NotificationType.ORDER_ACCEPTED, "Order accepted", "${o.hotelName} accepted your order. Your token is ${o.pickupToken}.")
+            OrderStatus.ACCEPTED -> Triple(NotificationType.ORDER_ACCEPTED, "Order accepted", "${o.hotelName} accepted your order. Use order #${o.id} when you collect it.")
             OrderStatus.REJECTED -> Triple(NotificationType.ORDER_REJECTED, "Order rejected", "${o.hotelName} could not accept your order.")
             OrderStatus.PREPARING -> Triple(NotificationType.ORDER_PREPARING, "Preparing your food", "${o.hotelName} is preparing your order.")
-            OrderStatus.READY_FOR_PICKUP -> Triple(NotificationType.ORDER_READY, "Order ready for pickup", "Your order is ready at ${o.hotelName}. Show token ${o.pickupToken}.")
+            OrderStatus.READY_FOR_PICKUP -> Triple(NotificationType.ORDER_READY, "Order ready for pickup", "Your order is ready at ${o.hotelName}. Show order #${o.id} at the counter.")
             else -> return
         }
         notifications.insert(conn, o.customerId, o.id, type, title, message)

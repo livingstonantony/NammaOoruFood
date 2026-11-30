@@ -1,5 +1,5 @@
 package dev.livin.nammaoorufood.miniapp
 
 object Config {
-    const val apiBaseUrl = "https://providence-concern-realized-subsection.trycloudflare.com"
+    const val apiBaseUrl = "https://publicly-associate-corners-price.trycloudflare.com"
 }

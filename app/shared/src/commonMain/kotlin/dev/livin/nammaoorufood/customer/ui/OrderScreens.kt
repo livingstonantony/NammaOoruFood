@@ -10,9 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.livin.nammaoorufood.customer.cart.Money
 import dev.livin.nammaoorufood.customer.data.Load
@@ -105,10 +103,7 @@ fun OrdersScreen(vm: OrdersViewModel, onOpenOrder: (Long) -> Unit) {
 @Composable
 private fun OrderRow(order: OrderDto, onOpen: (Long) -> Unit) {
     AppCard(onClick = { onOpen(order.id) }) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(order.hotelName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            order.pickupToken?.let { Text("Token #$it", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
-        }
+        Text(order.hotelName, style = MaterialTheme.typography.titleMedium)
         Text("Order #${order.id} · ${Money.format(Money.parsePaise(order.total))}", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))
         StatusChip(order.status)
@@ -157,14 +152,6 @@ private fun OrderDetailContent(order: OrderDto, cancelling: Boolean, actionError
             }
         }
         actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        order.pickupToken?.let { token ->
-            if (order.status != OrderStatus.REJECTED && order.status != OrderStatus.CANCELLED) {
-                AppCard {
-                    Text("Your pickup token", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    Text("#$token", Modifier.fillMaxWidth(), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                }
-            }
-        }
         AppCard {
             Text("Bill", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
@@ -186,9 +173,9 @@ private fun OrderDetailContent(order: OrderDto, cancelling: Boolean, actionError
 
 private fun statusHelp(status: OrderStatus) = when (status) {
     OrderStatus.PLACED -> "The hotel has your order and will confirm it shortly."
-    OrderStatus.ACCEPTED -> "The hotel accepted your order. Show your token at pickup."
+    OrderStatus.ACCEPTED -> "The hotel accepted your order. Use this order number when you collect it."
     OrderStatus.PREPARING -> "Your food is being prepared."
-    OrderStatus.READY_FOR_PICKUP -> "Show your token at the counter."
+    OrderStatus.READY_FOR_PICKUP -> "Show this order number at the counter."
     OrderStatus.COMPLETED -> "Thank you! This order has been picked up."
     OrderStatus.REJECTED -> "The hotel couldn't accept this order."
     OrderStatus.CANCELLED -> "You cancelled this order."
@@ -271,27 +258,7 @@ fun NotificationsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (n.pickupToken != null) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = "Token #${n.pickupToken}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            } else {
-                                Spacer(Modifier.width(1.dp))
-                            }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             if (!n.read) {
                                 TextButton(onClick = { vm.onIntent(NotificationsIntent.Dismiss(n.id)) }) {
                                     Text("Dismiss")
