@@ -47,7 +47,7 @@ class OwnerOrderTest {
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "pickup_tokens", "hotel_token_counters", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
@@ -89,14 +89,15 @@ class OwnerOrderTest {
         c.send(HttpMethod.Patch, "/orders/$id/status", token, StatusUpdateRequest(s))
 
     @Test
-    fun fullLifecycleAssignsTokenOnAcceptance() = testApplication {
+    fun fullLifecycleKeepsTheSameOrderNumber() = testApplication {
         val f = fixture()
         val o = f.place(2)
-        assertNull(o.pickupToken)
 
         val accepted = f.act(f.owner, o.id, "accept")
         assertEquals(HttpStatusCode.OK, accepted.status)
-        assertEquals(1, accepted.body<OrderDto>().pickupToken)
+        val acceptedOrder = accepted.body<OrderDto>()
+        assertEquals(OrderStatus.ACCEPTED, acceptedOrder.status)
+        assertEquals(o.id, acceptedOrder.id)
 
         for (s in listOf(OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.COMPLETED)) {
             val r = f.status(f.owner, o.id, s)
@@ -105,19 +106,21 @@ class OwnerOrderTest {
         }
         val seen = f.c.send<Unit>(HttpMethod.Get, "/orders/${o.id}", f.customer).body<OrderDto>()
         assertEquals(OrderStatus.COMPLETED, seen.status)
-        assertEquals(1, seen.pickupToken)
+        assertEquals(o.id, seen.id)
     }
 
     @Test
-    fun tokensAreSequentialPerHotelAndRejectedOrdersGetNone() = testApplication {
+    fun acceptedAndRejectedOrdersKeepTheirOrderNumbers() = testApplication {
         val f = fixture()
         val a = f.place(); val b = f.place(); val c3 = f.place()
-        assertEquals(1, f.act(f.owner, a.id, "accept").body<OrderDto>().pickupToken)
-        assertEquals(HttpStatusCode.OK, f.act(f.owner, b.id, "reject").status)
-        assertEquals(2, f.act(f.owner, c3.id, "accept").body<OrderDto>().pickupToken)
+        assertEquals(a.id, f.act(f.owner, a.id, "accept").body<OrderDto>().id)
+        val rejectedResponse = f.act(f.owner, b.id, "reject")
+        assertEquals(HttpStatusCode.OK, rejectedResponse.status)
+        assertEquals(b.id, rejectedResponse.body<OrderDto>().id)
+        assertEquals(c3.id, f.act(f.owner, c3.id, "accept").body<OrderDto>().id)
         val rejected = f.c.send<Unit>(HttpMethod.Get, "/orders/${b.id}", f.customer).body<OrderDto>()
         assertEquals(OrderStatus.REJECTED, rejected.status)
-        assertNull(rejected.pickupToken)
+        assertEquals(b.id, rejected.id)
     }
 
     @Test
@@ -148,27 +151,22 @@ class OwnerOrderTest {
     }
 
     @Test
-    fun concurrentAcceptsYieldExactlyOneAcceptanceAndToken() = testApplication {
+    fun concurrentAcceptsYieldExactlyOneAcceptance() = testApplication {
         val f = fixture()
         val o = f.place()
         val results = coroutineScope { (1..6).map { async { f.act(f.owner, o.id, "accept") } }.awaitAll() }
         assertEquals(1, results.count { it.status == HttpStatusCode.OK }, results.map { it.status }.toString())
         assertTrue(results.filter { it.status != HttpStatusCode.OK }.all { it.status == HttpStatusCode.Conflict })
-        val c = config().database
-        DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
-            val n = conn.createStatement().executeQuery("SELECT COUNT(*) FROM pickup_tokens WHERE order_id=${o.id}").use { it.next(); it.getInt(1) }
-            assertEquals(1, n)
-        }
     }
 
     @Test
-    fun concurrentAcceptsOfDifferentOrdersGetDistinctTokens() = testApplication {
+    fun concurrentAcceptsOfDifferentOrdersKeepTheirUniqueOrderNumbers() = testApplication {
         val f = fixture()
         val orders = (1..8).map { f.place() }
         val results = coroutineScope { orders.map { o -> async { f.act(f.owner, o.id, "accept") } }.awaitAll() }
         assertTrue(results.all { it.status == HttpStatusCode.OK }, results.map { it.status }.toString())
-        val tokens = results.map { it.body<OrderDto>().pickupToken }
-        assertEquals((1..8).toSet(), tokens.toSet())
+        val orderIds = results.map { it.body<OrderDto>().id }
+        assertEquals(orders.map { it.id }.toSet(), orderIds.toSet())
     }
 
     @Test

@@ -16,7 +16,7 @@ import kotlin.test.*
 class FakeOwner : OwnerRepository {
     var hotels: ApiResult<List<HotelDto>> = ApiResult.Success(listOf(aHotel(1)))
     var orders: ApiResult<OrderPage> = ApiResult.Success(OrderPage(listOf(anOrder(5)), 1, 50, 1))
-    var action: ApiResult<OrderDto> = ApiResult.Success(anOrder(5, OrderStatus.ACCEPTED, 1))
+    var action: ApiResult<OrderDto> = ApiResult.Success(anOrder(5, OrderStatus.ACCEPTED))
     var menu: ApiResult<MenuResponse> = ApiResult.Success(MenuResponse(emptyList(), listOf(food(1), food(2))))
     var itemResult: ApiResult<FoodItemDto> = ApiResult.Success(food(1))
     val calls = mutableListOf<String>()
@@ -128,7 +128,7 @@ class OwnerViewModelsTest {
         assertEquals(listOf("accept5"), repo.calls)
         vm.onIntent(OwnerOrdersIntent.SelectTab(OrderTab.PREPARING))
         assertEquals(setOf(OrderStatus.ACCEPTED, OrderStatus.PREPARING), repo.requestedStatuses.last())
-        vm.onIntent(OwnerOrdersIntent.Advance(anOrder(5, OrderStatus.PREPARING, 1)))
+        vm.onIntent(OwnerOrdersIntent.Advance(anOrder(5, OrderStatus.PREPARING)))
         assertEquals("status5=READY_FOR_PICKUP", repo.calls.last())
     }
 

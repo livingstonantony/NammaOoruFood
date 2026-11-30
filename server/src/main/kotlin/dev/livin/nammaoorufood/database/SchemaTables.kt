@@ -11,7 +11,6 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.javatime.date
 import org.jetbrains.exposed.sql.javatime.time
 import java.math.BigDecimal
 import java.sql.Timestamp
@@ -183,29 +182,6 @@ object OrderItemsTable : Table("order_items") {
     init {
         index("idx_items_order", false, orderId)
         check("chk_items_qty") { quantity greater 0 }
-    }
-}
-
-object HotelTokenCountersTable : Table("hotel_token_counters") {
-    val hotelId = long("hotel_id").references(HotelsTable.id, onDelete = ReferenceOption.CASCADE, fkName = "fk_counters_hotel")
-    val tokenDate = date("token_date")
-    val lastToken = integer("last_token")
-
-    override val primaryKey = PrimaryKey(hotelId, tokenDate)
-}
-
-object PickupTokensTable : Table("pickup_tokens") {
-    val id = long("id").autoIncrement()
-    val orderId = long("order_id").references(OrdersTable.id, fkName = "fk_tokens_order").uniqueIndex("uq_tokens_order")
-    val hotelId = long("hotel_id").references(HotelsTable.id, fkName = "fk_tokens_hotel")
-    val tokenDate = date("token_date")
-    val tokenNumber = integer("token_number")
-    val createdAt = utcDateTime("created_at")
-
-    override val primaryKey = PrimaryKey(id)
-
-    init {
-        uniqueIndex("uq_tokens_hotel_day_number", hotelId, tokenDate, tokenNumber)
     }
 }
 

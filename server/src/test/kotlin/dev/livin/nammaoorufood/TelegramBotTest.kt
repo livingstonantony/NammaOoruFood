@@ -40,7 +40,6 @@ class TelegramBotTest {
                 OrderItem(1, "Dosa", java.math.BigDecimal("25.00"), 2, java.math.BigDecimal("50.00")),
                 OrderItem(2, "Masala & Paneer", java.math.BigDecimal("40.00"), 1, java.math.BigDecimal("40.00")),
             ),
-            pickupToken = null,
             createdAt = Instant.EPOCH,
             updatedAt = Instant.EPOCH,
         )

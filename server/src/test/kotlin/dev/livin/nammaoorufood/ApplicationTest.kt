@@ -28,7 +28,9 @@ class ApplicationTest {
             val tables = c.createStatement().executeQuery("SHOW TABLES").use { rs ->
                 generateSequence { if (rs.next()) rs.getString(1) else null }.toSet()
             }
-            assertTrue(tables.containsAll(listOf("users", "hotels", "orders", "order_items", "pickup_tokens")))
+            assertTrue(tables.containsAll(listOf("users", "hotels", "orders", "order_items")))
+            assertFalse(tables.contains("pickup_tokens"))
+            assertFalse(tables.contains("hotel_token_counters"))
         }
     }
 

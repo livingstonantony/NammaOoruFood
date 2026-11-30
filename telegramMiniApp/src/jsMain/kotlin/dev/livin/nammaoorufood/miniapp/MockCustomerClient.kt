@@ -58,7 +58,7 @@ class MockCustomerClient : CustomerClient {
             throw ApiException(400, "Invalid order items.")
         }
         val total = estimatedTotal(items, order.items.associate { it.foodItemId to it.quantity })
-        val result = Order(nextOrderId++, hotel.name, "PLACED", total, null)
+        val result = Order(nextOrderId++, hotel.name, "PLACED", total)
         placedOrders.add(result)
         requests[key] = order to result
         return result

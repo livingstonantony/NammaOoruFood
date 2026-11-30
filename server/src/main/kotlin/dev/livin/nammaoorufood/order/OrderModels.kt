@@ -30,7 +30,6 @@ data class Order(
     val total: BigDecimal,
     val note: String?,
     val items: List<OrderItem>,
-    val pickupToken: Int?,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -59,7 +58,6 @@ data class OrderDto(
     val total: String,
     val note: String?,
     val items: List<OrderItemDto>,
-    val pickupToken: Int?,
     val createdAt: String,
     val updatedAt: String,
 )
@@ -70,7 +68,7 @@ data class OrderPage(val items: List<OrderDto>, val page: Int, val pageSize: Int
 fun Order.toDto() = OrderDto(
     id, hotelId, hotelName, customerName, status, total.setScale(2).toPlainString(), note,
     items.map { OrderItemDto(it.foodItemId, it.name, it.unitPrice.setScale(2).toPlainString(), it.quantity, it.lineTotal.setScale(2).toPlainString()) },
-    pickupToken, createdAt.toString(), updatedAt.toString(),
+    createdAt.toString(), updatedAt.toString(),
 )
 
 @Serializable

@@ -3,7 +3,6 @@ package dev.livin.nammaoorufood.notification
 import dev.livin.nammaoorufood.database.NotificationsTable
 import dev.livin.nammaoorufood.database.OrdersTable
 import dev.livin.nammaoorufood.database.HotelsTable
-import dev.livin.nammaoorufood.database.PickupTokensTable
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
@@ -29,7 +28,6 @@ data class NotificationDto(
     val orderId: Long,
     val hotelName: String? = null,
     val orderStatus: String? = null,
-    val pickupToken: Int? = null,
     val type: NotificationType,
     val title: String,
     val message: String,
@@ -82,7 +80,6 @@ class ExposedNotificationRepository : NotificationRepository {
         NotificationsTable
             .leftJoin(OrdersTable, { orderId }, { id })
             .leftJoin(HotelsTable, { OrdersTable.hotelId }, { id })
-            .leftJoin(PickupTokensTable, { OrdersTable.id }, { orderId })
             .selectAll().where {
                 (NotificationsTable.userId eq userId) and
                     if (unreadOnly) NotificationsTable.readAt.isNull() else org.jetbrains.exposed.sql.Op.TRUE
@@ -95,7 +92,6 @@ class ExposedNotificationRepository : NotificationRepository {
                     orderId = it[NotificationsTable.orderId],
                     hotelName = it.getOrNull(HotelsTable.name),
                     orderStatus = it.getOrNull(OrdersTable.status)?.name,
-                    pickupToken = it.getOrNull(PickupTokensTable.tokenNumber),
                     type = it[NotificationsTable.type],
                     title = it[NotificationsTable.title],
                     message = it[NotificationsTable.message],

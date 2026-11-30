@@ -35,7 +35,7 @@ import kotlin.js.Promise
 @Serializable data class Menu(val items: List<FoodItem>)
 @Serializable data class OrderLine(val foodItemId: Long, val quantity: Int)
 @Serializable data class PlaceOrder(val hotelId: Long, val items: List<OrderLine>, val note: String? = null)
-@Serializable data class Order(val id: Long, val hotelName: String, val status: String, val total: String, val pickupToken: Int? = null)
+@Serializable data class Order(val id: Long, val hotelName: String, val status: String, val total: String)
 @Serializable data class OrderPage(val items: List<Order>, val page: Int, val pageSize: Int, val total: Int)
 @Serializable data class PendingOrder(val customerId: Long, val hotel: Hotel, val menu: List<FoodItem>, val request: PlaceOrder, val key: String)
 

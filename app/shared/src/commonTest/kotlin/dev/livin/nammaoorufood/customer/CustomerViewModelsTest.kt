@@ -112,7 +112,7 @@ class CustomerViewModelsTest {
     }
 
     @Test fun ordersSplitActiveFromPast() = runTest {
-        shop.active = ApiResult.Success(listOf(anOrder(1, OrderStatus.ACCEPTED, 4)))
+        shop.active = ApiResult.Success(listOf(anOrder(1, OrderStatus.ACCEPTED)))
         shop.history = ApiResult.Success(OrderPage(listOf(anOrder(1), anOrder(2, OrderStatus.COMPLETED)), 1, 50, 2))
         val vm = OrdersViewModel(shop)
         assertEquals(listOf(1L), vm.state.value.active.map { it.id })
@@ -129,10 +129,9 @@ class CustomerViewModelsTest {
     }
 
     @Test fun orderDetailRefreshTracksStatusChanges() = runTest {
-        shop.single = ApiResult.Success(anOrder(1, OrderStatus.ACCEPTED, 7))
+        shop.single = ApiResult.Success(anOrder(1, OrderStatus.ACCEPTED))
         val vm = OrderDetailViewModel(1, shop)
-        assertEquals(7, (vm.state.value.order as Load.Success).data.pickupToken)
-        shop.single = ApiResult.Success(anOrder(1, OrderStatus.READY_FOR_PICKUP, 7))
+        shop.single = ApiResult.Success(anOrder(1, OrderStatus.READY_FOR_PICKUP))
         vm.onIntent(OrderDetailIntent.Refresh)
         assertEquals(OrderStatus.READY_FOR_PICKUP, (vm.state.value.order as Load.Success).data.status)
         shop.single = ApiResult.NetworkError("x")
@@ -152,7 +151,15 @@ class CustomerViewModelsTest {
     }
 
     @Test fun notificationsLoadAndDismissMarksRead() = runTest {
-        shop.notifications = ApiResult.Success(NotificationPage(listOf(NotificationDto(4, 9, "ORDER_READY", "Ready", "msg", false, "t")), 1))
+        shop.notifications = ApiResult.Success(NotificationPage(listOf(NotificationDto(
+            id = 4,
+            orderId = 9,
+            type = "ORDER_READY",
+            title = "Ready",
+            message = "msg",
+            read = false,
+            createdAt = "t",
+        )), 1))
         val vm = NotificationsViewModel(shop)
         vm.onIntent(NotificationsIntent.Refresh)
         assertEquals(1, vm.state.value.unread.size)

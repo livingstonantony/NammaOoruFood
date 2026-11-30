@@ -151,10 +151,6 @@ class OrderService(
             if (!OrderStateMachine.canTransition(order.status, target)) {
                 throw ConflictException("Cannot change order from ${order.status} to $target")
             }
-            if (target == OrderStatus.ACCEPTED) {
-                val day = ZonedDateTime.now(clock.withZone(BUSINESS_ZONE)).toLocalDate()
-                orders.insertToken(conn, order.id, order.hotelId, day, orders.nextTokenNumber(conn, order.hotelId, day))
-            }
             orders.updateStatus(conn, order.id, target)
             val updated = orders.findById(conn, order.id)!!
             notify(conn, updated)

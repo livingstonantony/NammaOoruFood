@@ -535,7 +535,7 @@ paths:
     post:
       tags: [Orders]
       summary: Accept order | Hotel Owner
-      description: Transitions order from PLACED to ACCEPTED and assigns a daily sequential pickup token for the hotel.
+      description: Transitions order from PLACED to ACCEPTED. The order number remains the pickup reference.
       parameters:
         - $ref: '#/components/parameters/orderId'
       responses:
@@ -1509,11 +1509,6 @@ components:
           type: string
           nullable: true
           example: "Less spicy please"
-        pickupToken:
-          type: integer
-          nullable: true
-          example: 15
-          description: Sequential daily pickup token assigned when order is ACCEPTED by hotel
         items:
           type: array
           items:

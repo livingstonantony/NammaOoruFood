@@ -66,7 +66,6 @@ data class OrderDto(
     val total: String,
     val note: String? = null,
     val items: List<OrderItemDto>,
-    val pickupToken: Int? = null,
     val createdAt: String,
     val updatedAt: String,
 )
@@ -80,7 +79,6 @@ data class NotificationDto(
     val orderId: Long? = null,
     val hotelName: String? = null,
     val orderStatus: String? = null,
-    val pickupToken: Int? = null,
     val type: String,
     val title: String,
     val message: String,

@@ -20,8 +20,9 @@ Do not edit generated/build output or `server/bin` copies as the source of a cha
 ## Non-negotiable product and technical rules
 
 - This is pickup-only. Do not add delivery workflows or payment processing unless explicitly requested.
-- The backend is authoritative for roles, resource ownership, order state transitions, prices, and pickup tokens. Never rely on client-side checks for authorization or totals.
-- Order states, cancellation rules, token behavior, session rules, and environment/security requirements are described in `README.md`; preserve them and test meaningful behavior changes.
+- The backend is authoritative for roles, resource ownership, order state transitions, and prices. Never rely on client-side checks for authorization or totals.
+- The order ID is the only order reference shown to customers and hotel owners, including for pickup. Do not introduce separate pickup tokens.
+- Order states, cancellation rules, session rules, and environment/security requirements are described in `README.md`; preserve them and test meaningful behavior changes.
 - Keep secrets out of source, client builds, logs, and commits. ImageKit private credentials belong only in the server environment. Client configuration may contain only its public key and URL endpoint from ignored `local.properties`.
 - Owner image uploads use short-lived credentials from the authenticated server endpoint and upload directly to ImageKit. Preserve validation, HTTPS/endpoint checks, and the 2 MiB limit/crop behavior.
 - Keep owner-app status and action icons in Material Icons; do not use emoji as UI icons.
@@ -32,7 +33,7 @@ Do not edit generated/build output or `server/bin` copies as the source of a cha
 ## Core product behavior
 
 - Order lifecycle: `PLACED → ACCEPTED → PREPARING → READY_FOR_PICKUP → COMPLETED`, or `PLACED → REJECTED`. Customers can cancel only while `PLACED`; `REJECTED`, `CANCELLED`, and `COMPLETED` are terminal.
-- Pickup tokens are generated after owner acceptance and numbered per hotel per day. The server must make acceptance/token generation concurrency-safe.
+- The order ID is the sole customer/owner-facing order and pickup reference.
 - A customer order belongs to one hotel. The server validates item availability and calculates prices; order item name/price snapshots preserve historical totals.
 - Only open hotels accepting orders can receive orders. New owner registrations create hotels that still require admin approval.
 - Customer and owner accounts can register publicly for their own roles; admin accounts must be provisioned securely. Local/test seed accounts must never be enabled in production.

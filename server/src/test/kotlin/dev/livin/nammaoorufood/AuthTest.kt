@@ -35,7 +35,7 @@ class AuthTest {
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "pickup_tokens", "order_items", "orders", "food_items", "hotels", "users").forEach { st.execute("TRUNCATE TABLE $it") }
+                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "order_items", "orders", "food_items", "hotels", "users").forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
         }

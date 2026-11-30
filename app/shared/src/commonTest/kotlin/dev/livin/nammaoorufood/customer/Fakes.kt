@@ -10,8 +10,8 @@ fun food(id: Long, price: String = "15.00", available: Boolean = true) =
 fun aHotel(id: Long, open: Boolean = true) =
     HotelDto(id, "Hotel$id", null, "Main St", null, acceptingOrders = true, isOpen = open)
 
-fun anOrder(id: Long, status: OrderStatus = OrderStatus.PLACED, token: Int? = null) =
-    OrderDto(id, 1, "Hotel1", "Cust", status, "30.00", null, emptyList(), token, "t", "t")
+fun anOrder(id: Long, status: OrderStatus = OrderStatus.PLACED) =
+    OrderDto(id, 1, "Hotel1", "Cust", status, "30.00", null, emptyList(), "t", "t")
 
 class FakeShop : ShopRepository {
     var hotels: ApiResult<HotelPage> = ApiResult.Success(HotelPage(listOf(aHotel(1), aHotel(2, open = false)), 1, 50, 2))
