@@ -1,11 +1,16 @@
 package dev.livin.nammaoorufood.telegram
 
+import dev.livin.nammaoorufood.hotel.BUSINESS_ZONE
 import dev.livin.nammaoorufood.order.Order
 import dev.livin.nammaoorufood.order.OrderStatus
 import java.math.BigDecimal
 import java.sql.Connection
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 object TelegramOutbox {
+    private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
+
     fun orderChanged(conn: Connection, order: Order) {
         val text = orderMessage(order)
         conn.prepareStatement(
@@ -64,7 +69,9 @@ object TelegramOutbox {
             "Hotel: $formattedHotelName\n\n" +
             "${orderSummary(order, html)}\n\n" +
             "━━━━━━━━━━━━━━━━━━\n\n" +
-            details
+            details + "\n\n" +
+            "━━━━━━━━━━━━━━━━━━\n\n" +
+            footer(order, html)
     }
 
     internal fun orderPlacedDetails(order: Order): String =
@@ -92,6 +99,12 @@ object TelegramOutbox {
     private fun placedStatusDetails(order: Order): String = buildString {
         append("📦 Your order has been successfully sent to the hotel.\n\n")
         append("To cancel your order before the hotel responds, use:\n/cancel ${order.id}")
+    }
+
+    private fun footer(order: Order, html: Boolean): String {
+        val dateTime = order.updatedAt.atZone(BUSINESS_ZONE).format(dateTimeFormatter)
+        return "🕒 ${formatText("Date & Time:", html)} $dateTime IST\n" +
+            bold("Powered by Namma Ooru Food", html)
     }
 
     fun reply(conn: Connection, userId: Long, updateId: Long, text: String, openMiniApp: Boolean = false) {

@@ -1,5 +1,5 @@
 package dev.livin.nammaoorufood.miniapp
 
 object Config {
-    const val apiBaseUrl = "https://latino-drawings-planners-completely.trycloudflare.com"
+    const val apiBaseUrl = "https://chip-chair-marilyn-resulted.trycloudflare.com"
 }

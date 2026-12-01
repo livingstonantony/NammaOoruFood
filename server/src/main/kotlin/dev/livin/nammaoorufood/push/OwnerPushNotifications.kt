@@ -113,7 +113,7 @@ class FirebaseOwnerOrderPushSender(private val messaging: FirebaseMessaging) : O
                 )
                 .setAndroidConfig(
                     AndroidConfig.builder()
-                        .setNotification(AndroidNotification.builder().setChannelId("new_orders").build())
+                        .setNotification(AndroidNotification.builder().setChannelId("new_orders_v2").build())
                         .build(),
                 )
                 .putData("orderId", orderId.toString())

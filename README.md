@@ -59,7 +59,8 @@ Use a dedicated disposable test database, never a development or production data
 ### Android hotel-owner push notifications
 
 The Android owner app registers its Firebase Cloud Messaging token with the authenticated server. On a new order, the
-server sends an FCM notification to the owner's registered Android devices; the notification opens the owner app.
+server sends an FCM notification to the owner's registered Android devices; the notification opens the owner app and
+uses Android's default notification sound. Owners can change or mute the sound in the device's notification settings.
 Android 13 and newer require the owner to grant notification permission. Push delivery is optional in local/test; set
 `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT_PATH` in the root `.env`. The server loads these two Firebase
 settings from `.env` (environment variables take precedence); they are required in production. Keep the service-account

@@ -66,6 +66,8 @@ class TelegramBotTest {
             assertTrue(message.contains("<b>Masala &amp; Paneer</b>\nQty: 1 × ₹40 = ₹40"), "$status message should escape item names")
             assertTrue(message.contains("Grand Total: ₹90"), "$status message should include the total")
             assertTrue(message.contains("Payment Method: Pay at Pickup"), "$status message should include payment details")
+            assertTrue(message.contains("Date &amp; Time: 01 Jan 1970, 05:30 AM IST"), "$status message should include its update time")
+            assertTrue(message.contains("<b>Powered by Namma Ooru Food</b>"), "$status message should include the footer")
         }
         val handedOver = TelegramOutbox.orderMessage(order.copy(status = OrderStatus.COMPLETED))
         assertTrue(handedOver.contains("ORDER HANDED OVER"))
@@ -76,6 +78,8 @@ class TelegramBotTest {
         assertTrue(plainTextMessage.contains("🛍️ ORDER PLACED"))
         assertTrue(plainTextMessage.contains("Hotel: Deva Hotel"))
         assertTrue(plainTextMessage.contains("Dosa\nQty: 2 × ₹25 = ₹50"))
+        assertTrue(plainTextMessage.contains("Date & Time: 01 Jan 1970, 05:30 AM IST"))
+        assertTrue(plainTextMessage.contains("Powered by Namma Ooru Food"))
         assertFalse(plainTextMessage.contains("<b>"))
     }
 
