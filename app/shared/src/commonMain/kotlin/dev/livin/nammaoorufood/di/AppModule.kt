@@ -5,6 +5,9 @@ import dev.livin.nammaoorufood.auth.KtorAuthApi
 import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.network.createAuthenticatedClient
 import dev.livin.nammaoorufood.network.createPublicClient
+import dev.livin.nammaoorufood.network.OwnerPushTokenRequest
+import dev.livin.nammaoorufood.network.Role
+import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.network.LiveEventBus
 import dev.livin.nammaoorufood.customer.cart.CartStore
 import dev.livin.nammaoorufood.customer.data.KtorShopRepository
@@ -12,6 +15,12 @@ import dev.livin.nammaoorufood.customer.data.ShopRepository
 import dev.livin.nammaoorufood.customer.ui.*
 import dev.livin.nammaoorufood.ui.login.LoginViewModel
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import dev.livin.nammaoorufood.admin.data.AdminRepository
 import dev.livin.nammaoorufood.admin.data.KtorAdminRepository
 import dev.livin.nammaoorufood.admin.ui.*
@@ -26,13 +35,35 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 val AuthenticatedClient = named("authenticated")
+private val PushTokenCleanupClient = named("push-token-cleanup")
 
 fun appModule(platform: PlatformServices) = module {
     single<AuthApi> { KtorAuthApi(createPublicClient(platform.engine, platform.baseUrl)) }
+    single<HttpClient>(PushTokenCleanupClient) { createPublicClient(platform.engine, platform.baseUrl) }
     single { CartStore() }
     single {
         val cart = get<CartStore>()
-        SessionManager(get(), platform.sessionStore, onSessionCleared = { cart.clear() })
+        val cleanupClient = get<HttpClient>(PushTokenCleanupClient)
+        SessionManager(
+            get(),
+            platform.sessionStore,
+            onSessionCleared = { cart.clear() },
+            beforeSessionCleared = { user, accessToken ->
+                if (user?.role == Role.HOTEL_OWNER && accessToken != null) {
+                    val token = platform.currentPushToken()
+                    if (!token.isNullOrBlank()) {
+                        val response = cleanupClient.delete("owner/push-tokens") {
+                            bearerAuth(accessToken)
+                            contentType(ContentType.Application.Json)
+                            setBody(OwnerPushTokenRequest(token))
+                        }
+                        if (!response.status.isSuccess()) {
+                            error("Push token removal request failed with status ${response.status.value}")
+                        }
+                    }
+                }
+            },
+        )
     }
     single<HttpClient>(AuthenticatedClient) {
         createAuthenticatedClient(platform.engine, platform.baseUrl, get())

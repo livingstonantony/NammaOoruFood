@@ -19,6 +19,9 @@ kotlinx-datetime = "0.7.1"
 ktor = "3.6.0"
 logback = "1.6.5"
 material3 = "1.12.0-alpha03"
+googleServices = "4.4.4"
+firebaseMessaging = "24.1.2"
+firebaseAdmin = "9.7.0"
 hikari = "7.1.0"
 flyway = "13.11.1"
 exposed = "0.61.0"
@@ -96,6 +99,8 @@ bcrypt = { module = "at.favre.lib:bcrypt", version = "0.10.2" }
 wrappers-browser = { module = "org.jetbrains.kotlin-wrappers:kotlin-browser", version.ref = "kotlin-wrappers" }
 kobweb-core = { module = "com.varabyte.kobweb:kobweb-core", version.ref = "kobweb" }
 compose-html-core = { module = "org.jetbrains.compose.html:html-core", version.ref = "compose-html" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
+firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebaseAdmin" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
@@ -107,3 +112,4 @@ kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
 kobweb-application = { id = "com.varabyte.kobweb.application", version.ref = "kobweb" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

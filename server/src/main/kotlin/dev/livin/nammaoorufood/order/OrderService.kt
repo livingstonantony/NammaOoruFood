@@ -8,6 +8,7 @@ import dev.livin.nammaoorufood.hotel.HotelRepository
 import dev.livin.nammaoorufood.hotel.OperatingHours
 import dev.livin.nammaoorufood.notification.NotificationRepository
 import dev.livin.nammaoorufood.notification.NotificationType
+import dev.livin.nammaoorufood.push.OwnerPushNotificationService
 import dev.livin.nammaoorufood.plugins.ConflictException
 import dev.livin.nammaoorufood.plugins.ForbiddenException
 import dev.livin.nammaoorufood.plugins.NotFoundException
@@ -33,7 +34,10 @@ class OrderService(
     private val hotels: HotelRepository,
     private val notifications: NotificationRepository,
     private val clock: Clock = Clock.systemUTC(),
+    private val pushNotifications: OwnerPushNotificationService? = null,
 ) {
+    private data class PlacedOrder(val order: OrderDto, val ownerId: Long, val created: Boolean)
+
     fun place(p: UserPrincipal, req: PlaceOrderRequest, idempotencyKey: String?): Pair<OrderDto, Boolean> {
         if (p.role != Role.CUSTOMER) throw ForbiddenException()
         if (idempotencyKey != null && !KEY.matches(idempotencyKey)) throw ValidationException("Invalid Idempotency-Key")
@@ -49,7 +53,7 @@ class OrderService(
             db.transaction { orders.findByIdempotencyKey(it, p.userId, idempotencyKey) }?.let { return it.toDto() to false }
         }
 
-        return try {
+        val result = try {
             db.transaction { conn ->
                 val hotel = hotels.findById(conn, req.hotelId)?.takeIf { it.approvalStatus == ApprovalStatus.APPROVED }
                     ?: throw NotFoundException("Hotel not found")
@@ -78,13 +82,15 @@ class OrderService(
                 TelegramOutbox.orderChanged(conn, order)
                 val dto = order.toDto()
                 ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
-                dto to true
+                PlacedOrder(dto, hotel.ownerId, true)
             }
         } catch (e: SQLIntegrityConstraintViolationException) {
             // A concurrent request with the same key won the race; return its order.
             val existing = idempotencyKey?.let { key -> db.transaction { orders.findByIdempotencyKey(it, p.userId, key) } } ?: throw e
-            existing.toDto() to false
+            return existing.toDto() to false
         }
+        if (result.created) pushNotifications?.notifyNewOrder(result.ownerId, result.order.id)
+        return result.order to result.created
     }
 
     fun list(p: UserPrincipal, status: OrderStatus?, page: Int, pageSize: Int): OrderPage {

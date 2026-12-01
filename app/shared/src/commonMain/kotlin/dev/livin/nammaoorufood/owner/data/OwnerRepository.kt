@@ -34,6 +34,7 @@ interface OwnerRepository {
         clearQuantity: Boolean = false,
     ): ApiResult<FoodItemDto>
     suspend fun deleteItem(hotelId: Long, itemId: Long): ApiResult<Unit>
+    suspend fun registerPushToken(token: String): ApiResult<Unit>
 }
 
 class KtorOwnerRepository(private val client: HttpClient) : OwnerRepository {
@@ -101,4 +102,7 @@ class KtorOwnerRepository(private val client: HttpClient) : OwnerRepository {
             )
         )
     override suspend fun deleteItem(hotelId: Long, itemId: Long) = send<Unit>(HttpMethod.Delete, "hotels/$hotelId/menu/items/$itemId")
+
+    override suspend fun registerPushToken(token: String) =
+        send<Unit>(HttpMethod.Post, "owner/push-tokens", OwnerPushTokenRequest(token))
 }

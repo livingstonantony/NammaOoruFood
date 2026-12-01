@@ -5,6 +5,7 @@ import dev.livin.nammaoorufood.auth.LoginRequest
 import dev.livin.nammaoorufood.config.AppConfig
 import dev.livin.nammaoorufood.hotel.*
 import dev.livin.nammaoorufood.order.*
+import dev.livin.nammaoorufood.push.OwnerPushTokenRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.*
@@ -50,7 +51,7 @@ class OwnerOrderTest {
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "owner_push_tokens", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
@@ -90,6 +91,35 @@ class OwnerOrderTest {
 
     private suspend fun Fx.status(token: String, id: Long, s: OrderStatus) =
         c.send(HttpMethod.Patch, "/orders/$id/status", token, StatusUpdateRequest(s))
+
+    @Test
+    fun onlyOwnersCanRegisterAndRemovePushTokens() = testApplication {
+        application { module(config(), testImageKit()) }
+        val client = createClient {
+            install(ContentNegotiation) {
+                json(kotlinx.serialization.json.Json { ignoreUnknownKeys = true; explicitNulls = false })
+            }
+        }
+        val owner = client.token("owner", "owner12345")
+        val customer = client.token("customer", "customer12345")
+        val token = "test-fcm-device-token"
+        assertEquals(
+            HttpStatusCode.NoContent,
+            client.send(HttpMethod.Post, "/owner/push-tokens", owner, OwnerPushTokenRequest(token)).status,
+        )
+        assertEquals(
+            HttpStatusCode.NoContent,
+            client.send(HttpMethod.Post, "/owner/push-tokens", owner, OwnerPushTokenRequest(token)).status,
+        )
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            client.send(HttpMethod.Post, "/owner/push-tokens", customer, OwnerPushTokenRequest(token)).status,
+        )
+        assertEquals(
+            HttpStatusCode.NoContent,
+            client.send(HttpMethod.Delete, "/owner/push-tokens", owner, OwnerPushTokenRequest(token)).status,
+        )
+    }
 
     @Test
     fun fullLifecycleKeepsTheSameOrderNumber() = testApplication {

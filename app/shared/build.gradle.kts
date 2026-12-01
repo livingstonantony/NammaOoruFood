@@ -101,6 +101,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.ktor.clientOkhttp)
             implementation(libs.androidx.core.ktx)
+            implementation(libs.firebase.messaging)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }

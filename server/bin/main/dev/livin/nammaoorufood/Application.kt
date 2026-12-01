@@ -43,6 +43,12 @@ import dev.livin.nammaoorufood.telegram.TelegramInitDataVerifier
 import dev.livin.nammaoorufood.telegram.TelegramBot
 import dev.livin.nammaoorufood.telegram.TelegramHttpTransport
 import dev.livin.nammaoorufood.telegram.TelegramApiException
+import dev.livin.nammaoorufood.push.ExposedOwnerPushTokenRepository
+import dev.livin.nammaoorufood.push.FirebaseOwnerOrderPushSender
+import dev.livin.nammaoorufood.push.OwnerPushNotificationService
+import dev.livin.nammaoorufood.push.OwnerPushTokenService
+import dev.livin.nammaoorufood.push.initializeFirebaseMessaging
+import dev.livin.nammaoorufood.push.ownerPushRoutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,7 +94,23 @@ fun Application.module(
     val hotelService = HotelService(db, hotelRepository, users, hasher)
     val notificationRepository = ExposedNotificationRepository()
     val orderRepository = ExposedOrderRepository()
-    val orderService = OrderService(db, orderRepository, hotelRepository, notificationRepository)
+    val ownerPushTokenRepository = ExposedOwnerPushTokenRepository()
+    val ownerPushTokenService = OwnerPushTokenService(db, ownerPushTokenRepository)
+    val pushNotificationService = initializeFirebaseMessaging(config)?.let { messaging ->
+        OwnerPushNotificationService(
+            db,
+            ownerPushTokenRepository,
+            FirebaseOwnerOrderPushSender(messaging),
+            log,
+        )
+    }
+    val orderService = OrderService(
+        db,
+        orderRepository,
+        hotelRepository,
+        notificationRepository,
+        pushNotifications = pushNotificationService,
+    )
     val adminService = AdminService(db, ExposedAdminRepository(), orderRepository, sessionRepository, users, hasher)
     val notificationService = NotificationService(db, notificationRepository)
     AccountSeeder(db, users, hasher, config.auth).run()
@@ -162,6 +184,7 @@ fun Application.module(
         hotelRoutes(hotelService)
         orderRoutes(orderService)
         notificationRoutes(notificationService)
+        ownerPushRoutes(ownerPushTokenService)
         adminRoutes(adminService)
         // API docs are not exposed in production unless explicitly enabled.
         if (!config.isProduction || System.getenv("ENABLE_API_DOCS") == "true") {

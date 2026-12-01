@@ -56,12 +56,24 @@ Use a dedicated disposable test database, never a development or production data
   90 days, and delivered or permanently failed Telegram outbox entries older than 90 days. Pending entries are retained.
   Orders are never deleted.
 
+### Android hotel-owner push notifications
+
+The Android owner app registers its Firebase Cloud Messaging token with the authenticated server. On a new order, the
+server sends an FCM notification to the owner's registered Android devices; the notification opens the owner app.
+Android 13 and newer require the owner to grant notification permission. Push delivery is optional in local/test; set
+`FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT_PATH` in the root `.env`. The server loads these two Firebase
+settings from `.env` (environment variables take precedence); they are required in production. Keep the service-account
+JSON under the ignored root `secrets/` directory, for example `secrets/firebase-service-account.json`; never commit it.
+The owner `google-services.json` belongs in the Android owner flavor source directory and contains client configuration,
+not the server service-account credentials.
+
 ### Telegram customer bot
 
 1. Put `TELEGRAM_BOT_TOKEN` in the ignored repository-root `.env` or in the server process environment.
    `./gradlew :server:run` reads this key from the root `.env` when it is absent from the environment; an
-   environment value takes precedence. Other `.env` keys are **not** automatically loaded by Gradle: supply
-   `APP_ENV`, database and ImageKit settings as environment variables as described above, or use Docker's `--env-file`.
+   environment value takes precedence. Firebase settings are also loaded from `.env` for owner push notifications.
+   Other `.env` keys are **not** automatically loaded by Gradle: supply `APP_ENV`, database and ImageKit settings as
+   environment variables as described above, or use Docker's `--env-file`.
    Never put the bot token in the Mini App, logs, or source control. Use separate bots and databases for test and production.
 2. Set `TELEGRAM_MINI_APP_URL` in the server process environment to the Mini App's public HTTPS origin.
    The bot adds an **Open Mini App** button to `/start` and `/help`. Alternatively, configure the menu button or
@@ -166,7 +178,7 @@ Session storage: Android Keystore, iOS Keychain, encrypted file on desktop, **me
 Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); the order number is the pickup reference for customers and hotels;
 `REJECTED`, `CANCELLED` and `COMPLETED` are terminal; payment is at pickup.
 
-Known limitations: no native-app push notifications (order status and ready-for-pickup banners are polled every 5 s), web sessions are memory-only
+Known limitations: Android hotel owners receive push notifications for newly placed orders when the server has Firebase credentials and the app has notification permission; other order status and ready-for-pickup updates are still polled every 5 s. iOS has no native push integration. Web sessions are memory-only
 (HttpOnly-cookie sessions with CSRF protection are not implemented), no payment integration, Swagger spec is hand-written,
 UI has only been compiled and ViewModel-tested (no Compose UI tests, not visually reviewed on devices).
 

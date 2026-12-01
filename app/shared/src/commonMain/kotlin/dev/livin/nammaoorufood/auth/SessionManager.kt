@@ -3,6 +3,7 @@ package dev.livin.nammaoorufood.auth
 import dev.livin.nammaoorufood.network.AuthResponse
 import dev.livin.nammaoorufood.network.RegisterRequest
 import dev.livin.nammaoorufood.network.Role
+import dev.livin.nammaoorufood.network.UserDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ class SessionManager(
     private val api: AuthApi,
     private val store: SessionStore,
     private val onSessionCleared: () -> Unit = {},
+    private val beforeSessionCleared: suspend (UserDto?, String?) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow<AuthState>(AuthState.Initializing)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -32,6 +34,7 @@ class SessionManager(
     private val mutex = Mutex()
     private var accessToken: String? = null
     private var refreshToken: String? = null
+    private var pushTokenCleanupFailed = false
 
     fun currentAccessToken(): String? = accessToken
 
@@ -63,6 +66,7 @@ class SessionManager(
 
     suspend fun login(username: String, password: String): LoginOutcome = mutex.withLock {
         _logoutNotice.value = null
+        pushTokenCleanupFailed = false
         when (val result = api.login(username.trim(), password)) {
             is ApiResult.Success -> {
                 adopt(result.value)
@@ -78,6 +82,7 @@ class SessionManager(
 
     suspend fun register(request: RegisterRequest, role: Role): LoginOutcome = mutex.withLock {
         _logoutNotice.value = null
+        pushTokenCleanupFailed = false
         when (val result = api.register(request, role)) {
             is ApiResult.Success -> {
                 adopt(result.value)
@@ -114,7 +119,13 @@ class SessionManager(
         clearLocal()
         _state.value = AuthState.Unauthenticated
         val confirmed = token == null || api.logout(token) is ApiResult.Success
-        _logoutNotice.value = if (confirmed) null else "Signed out on this device, but the server could not confirm ending the session."
+        _logoutNotice.value = when {
+            !confirmed && pushTokenCleanupFailed ->
+                "Signed out locally, but the server could not confirm logout or remove this device's push registration."
+            !confirmed -> "Signed out on this device, but the server could not confirm ending the session."
+            pushTokenCleanupFailed -> "Signed out, but this device could not be removed from push notifications."
+            else -> null
+        }
         confirmed
     }
 
@@ -137,10 +148,18 @@ class SessionManager(
     }
 
     private suspend fun clearLocal() {
-        accessToken = null
-        refreshToken = null
-        safeClear()
-        onSessionCleared()
+        try {
+            beforeSessionCleared((_state.value as? AuthState.Authenticated)?.user, accessToken)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            pushTokenCleanupFailed = true
+        } finally {
+            accessToken = null
+            refreshToken = null
+            safeClear()
+            onSessionCleared()
+        }
     }
 
     private suspend fun safeClear() {

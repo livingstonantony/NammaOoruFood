@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "921987344212",
+    "project_id": "namma-ooru-food-v",
+    "storage_bucket": "namma-ooru-food-v.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:921987344212:android:e7033b920c7a2f6b640ac1",
+        "android_client_info": {
+          "package_name": "dev.livin.nammaoorufood.owner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBM0AHt6x2L41clsM4afKv2nj_EbDLHy4E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

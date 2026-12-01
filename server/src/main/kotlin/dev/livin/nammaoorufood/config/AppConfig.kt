@@ -29,28 +29,43 @@ data class AppConfig(
     val telegramBotToken: String? = null,
     val telegramBotPollingEnabled: Boolean = environment.trim().lowercase() != "test",
     val telegramMiniAppUrl: String? = null,
+    val firebaseProjectId: String? = null,
+    val firebaseServiceAccountPath: String? = null,
 ) {
     // Fail closed: anything other than an explicit local/test environment gets production rules.
     val isProduction: Boolean get() = !environment.trim().lowercase().let { it == "local" || it == "test" }
 
     companion object {
         fun fromSystemEnvironment(env: Map<String, String> = System.getenv(), file: Path = Path.of(".env")): AppConfig {
-            if (env.containsKey("TELEGRAM_BOT_TOKEN")) return fromEnv(env)
             if (!Files.exists(file)) return fromEnv(env)
-            val entries = Files.lines(file).use { lines ->
-                lines.map { line ->
-                    Regex("""^\s*(?:export\s+)?TELEGRAM_BOT_TOKEN\s*=\s*(.*?)\s*$""").matchEntire(line)?.groupValues?.get(1)
-                }.filter { it != null }.toList()
+            val supportedKeys = setOf(
+                "TELEGRAM_BOT_TOKEN",
+                "FIREBASE_PROJECT_ID",
+                "FIREBASE_SERVICE_ACCOUNT_PATH",
+            )
+            val fileValues: List<Pair<String, String>> = Files.readAllLines(file).mapNotNull { line ->
+                    Regex("""^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$""")
+                        .matchEntire(line)
+                        ?.let { match ->
+                            val key = match.groupValues[1]
+                            if (key !in supportedKeys) null else {
+                                val value = match.groupValues[2]
+                                key to if (
+                                    value.length >= 2 &&
+                                    ((value.startsWith('"') && value.endsWith('"')) ||
+                                        (value.startsWith('\'') && value.endsWith('\'')))
+                                ) {
+                                    value.substring(1, value.length - 1)
+                                } else {
+                                    value
+                                }
+                            }
+                        }
             }
-            require(entries.size <= 1) { "TELEGRAM_BOT_TOKEN appears more than once in .env" }
-            val value = entries.singleOrNull() ?: return fromEnv(env)
-            val token = if (value.startsWith('"') && value.endsWith('"') && value.length >= 2 ||
-                value.startsWith('\'') && value.endsWith('\'') && value.length >= 2
-            ) value.substring(1, value.length - 1) else value
-            require(token.isEmpty() || token.matches(Regex("""\d+:[A-Za-z0-9_-]+"""))) {
-                "Invalid TELEGRAM_BOT_TOKEN in .env"
-            }
-            return fromEnv(env + ("TELEGRAM_BOT_TOKEN" to token))
+            val duplicates = fileValues.groupBy(Pair<String, String>::first).filterValues { it.size > 1 }.keys
+            require(duplicates.isEmpty()) { "${duplicates.first()} appears more than once in .env" }
+            val fromFile = fileValues.toMap()
+            return fromEnv(fromFile + env)
         }
 
         // Defaults target local development only; production must supply every secret/credential variable.
@@ -65,6 +80,17 @@ data class AppConfig(
             val telegramToken = env["TELEGRAM_BOT_TOKEN"]?.takeIf { it.isNotBlank() }
             require(telegramToken == null || telegramToken.matches(Regex("""\d+:[A-Za-z0-9_-]+"""))) {
                 "Invalid TELEGRAM_BOT_TOKEN"
+            }
+            val firebaseProjectId = env["FIREBASE_PROJECT_ID"]?.trim()?.takeIf { it.isNotEmpty() }
+            val firebaseServiceAccountPath =
+                env["FIREBASE_SERVICE_ACCOUNT_PATH"]?.trim()?.takeIf { it.isNotEmpty() }
+            require((firebaseProjectId == null) == (firebaseServiceAccountPath == null)) {
+                "FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_PATH must be configured together"
+            }
+            if (production) {
+                require(firebaseProjectId != null) {
+                    "FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_PATH are required in production"
+                }
             }
             val miniAppUrl = env["TELEGRAM_MINI_APP_URL"]?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
                 val url = try {
@@ -106,6 +132,8 @@ data class AppConfig(
                     it.toBooleanStrictOrNull() ?: error("TELEGRAM_BOT_POLLING_ENABLED must be true or false")
                 } ?: (environment.trim().lowercase() != "test"),
                 telegramMiniAppUrl = miniAppUrl,
+                firebaseProjectId = firebaseProjectId,
+                firebaseServiceAccountPath = firebaseServiceAccountPath,
             )
         }
     }

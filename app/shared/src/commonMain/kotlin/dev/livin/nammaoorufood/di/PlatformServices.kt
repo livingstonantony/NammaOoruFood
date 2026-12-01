@@ -12,6 +12,9 @@ interface PlatformServices {
     val engine: HttpClientEngine
     val baseUrl: String
     val supportsDynamicColor: Boolean get() = false
+    val notificationsAllowed: Boolean get() = true
+
+    suspend fun currentPushToken(): String? = null
 
     @Composable
     fun dynamicColorScheme(isDarkTheme: Boolean): ColorScheme? = null

@@ -727,6 +727,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderPage'
+  /owner/push-tokens:
+    post:
+      tags: [Owner]
+      summary: Register an owner device for new-order push notifications
+      description: Registers or refreshes the authenticated owner's Android FCM token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerPushTokenRequest'
+      responses:
+        '204':
+          description: Push token registered
+        '401':
+          description: Authentication required
+        '403':
+          description: Hotel-owner account required
+    delete:
+      tags: [Owner]
+      summary: Remove an owner device from new-order push notifications
+      description: Removes the authenticated owner's Android FCM token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerPushTokenRequest'
+      responses:
+        '204':
+          description: Push token removed
+        '401':
+          description: Authentication required
+        '403':
+          description: Hotel-owner account required
   /owner/dashboard:
     get:
       tags: [Owner]
@@ -1582,6 +1617,13 @@ components:
       properties:
         status:
           $ref: '#/components/schemas/OrderStatus'
+    OwnerPushTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 4096
     OwnerDashboard:
       type: object
       required: [todaySales, placed, accepted, preparing, readyForPickup, completedToday, rejectedToday]

@@ -70,6 +70,7 @@ class FakeOwner : OwnerRepository {
         return ApiResult.Success(food(itemId, available = available ?: true))
     }
     override suspend fun deleteItem(hotelId: Long, itemId: Long): ApiResult<Unit> { calls += "delete$itemId"; return ApiResult.Success(Unit) }
+    override suspend fun registerPushToken(token: String): ApiResult<Unit> = ApiResult.Success(Unit)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

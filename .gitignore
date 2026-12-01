@@ -21,3 +21,4 @@ node_modules/
 commands.txt
 telegramMiniApp/.kobweb/server/
 telegramMiniApp/.kobweb/site/
+/secrets/

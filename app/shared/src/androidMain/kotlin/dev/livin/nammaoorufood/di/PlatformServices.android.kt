@@ -3,6 +3,9 @@ package dev.livin.nammaoorufood.di
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.Manifest
+import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.material3.ColorScheme
@@ -18,6 +21,10 @@ import dev.livin.nammaoorufood.settings.DataStoreThemePreferenceStore
 import dev.livin.nammaoorufood.settings.ThemePreferenceStore
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import okio.Path.Companion.toPath
 
 private fun createAndroidDataStore(context: Context): DataStore<Preferences> =
@@ -35,11 +42,27 @@ private object AndroidDataStore {
 }
 
 private class AndroidPlatformServices(context: Context) : PlatformServices {
+    private val appContext = context.applicationContext
     private val preferenceDataStore = AndroidDataStore.get(context)
     override val sessionStore: SessionStore = DataStoreSessionStore(preferenceDataStore)
     override val themePreferenceStore: ThemePreferenceStore = DataStoreThemePreferenceStore(preferenceDataStore)
     override val engine: HttpClientEngine = OkHttp.create()
     override val supportsDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    override val notificationsAllowed: Boolean
+        get() = NotificationManagerCompat.from(appContext).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED)
+
+    override suspend fun currentPushToken(): String = suspendCancellableCoroutine { continuation ->
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                if (continuation.isActive) continuation.resume(token)
+            }
+            .addOnFailureListener { failure ->
+                if (continuation.isActive) continuation.resumeWithException(failure)
+            }
+    }
 
     @Composable
     override fun dynamicColorScheme(isDarkTheme: Boolean): ColorScheme? {

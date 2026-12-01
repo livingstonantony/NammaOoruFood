@@ -65,3 +65,6 @@ data class FoodItemRequest(
 
 @Serializable
 data class StatusUpdateRequest(val status: OrderStatus)
+
+@Serializable
+data class OwnerPushTokenRequest(val token: String)

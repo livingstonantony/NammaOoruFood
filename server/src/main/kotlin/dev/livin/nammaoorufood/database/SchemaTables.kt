@@ -207,3 +207,17 @@ object NotificationsTable : Table("notifications") {
         index("idx_notif_user", false, userId, readAt, createdAt)
     }
 }
+
+object OwnerPushTokensTable : Table("owner_push_tokens") {
+    val tokenHash = varchar("token_hash", 64)
+    val ownerId = long("owner_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE, fkName = "fk_owner_push_tokens_owner")
+    val token = text("token")
+    val createdAt = utcDateTime("created_at")
+    val updatedAt = utcDateTime("updated_at")
+
+    override val primaryKey = PrimaryKey(tokenHash)
+
+    init {
+        index("idx_owner_push_tokens_owner", false, ownerId)
+    }
+}

@@ -30,6 +30,7 @@ dependencies {
     implementation(libs.ktor.serverCors)
     implementation(libs.ktor.serverWebsockets)
     implementation(libs.bcrypt)
+    implementation(libs.firebase.admin)
     implementation(libs.hikari)
     implementation(libs.flyway.core)
     implementation(libs.flyway.mysql)

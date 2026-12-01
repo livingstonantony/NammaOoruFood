@@ -64,7 +64,7 @@ fun App(variant: AppVariant = AppVariant.CUSTOMER) {
         NammaTheme(darkTheme = darkTheme, dynamicColorScheme = dynamicColorScheme) {
             ProvideThemeSettings(themeSettings) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AuthGate(variant)
+                    AuthGate(variant, platform)
                 }
             }
         }
@@ -73,7 +73,7 @@ fun App(variant: AppVariant = AppVariant.CUSTOMER) {
 
 /** Protected content is only composed while [AuthState.Authenticated]; session restore happens before anything else. */
 @Composable
-private fun AuthGate(variant: AppVariant) {
+private fun AuthGate(variant: AppVariant, platform: dev.livin.nammaoorufood.di.PlatformServices) {
     val session = koinInject<SessionManager>()
     LaunchedEffect(session) { session.restore() }
     val state by session.state.collectAsStateWithLifecycle()
@@ -82,12 +82,17 @@ private fun AuthGate(variant: AppVariant) {
         AuthState.Initializing -> SplashScreen()
         AuthState.Unauthenticated -> LoginScreen(variant = variant, notice = logoutNotice)
         is AuthState.ReauthenticationRequired -> LoginScreen(variant = variant, notice = s.reason)
-        is AuthState.Authenticated -> AuthenticatedContent(s.user, variant, session)
+        is AuthState.Authenticated -> AuthenticatedContent(s.user, variant, session, platform)
     }
 }
 
 @Composable
-private fun AuthenticatedContent(user: UserDto, variant: AppVariant, session: SessionManager) {
+private fun AuthenticatedContent(
+    user: UserDto,
+    variant: AppVariant,
+    session: SessionManager,
+    platform: dev.livin.nammaoorufood.di.PlatformServices,
+) {
     val sessionOwner = remember(user.id) { SessionViewModelStoreOwner() }
     DisposableEffect(sessionOwner) {
         onDispose { sessionOwner.viewModelStore.clear() }
@@ -97,7 +102,7 @@ private fun AuthenticatedContent(user: UserDto, variant: AppVariant, session: Se
         if (user.role != variant.role) WrongAppScreen(variant, user.role, session)
         else when (user.role) {
             Role.CUSTOMER -> CustomerApp(user, session)
-            Role.HOTEL_OWNER -> OwnerApp(user, session)
+            Role.HOTEL_OWNER -> OwnerApp(user, session, platform)
             Role.ADMIN -> AdminApp(user, session)
         }
     }

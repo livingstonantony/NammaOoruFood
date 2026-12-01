@@ -64,16 +64,39 @@ class TelegramConfigTest {
     fun tokenFileIsOptionalAndEnvironmentTakesPrecedence() {
         val file = Files.createTempFile("telegram-config-", ".env")
         try {
-            Files.writeString(file, "TELEGRAM_BOT_TOKEN='123:file-token'\n")
+            Files.writeString(
+                file,
+                "TELEGRAM_BOT_TOKEN='123:file-token'\n" +
+                    "FIREBASE_PROJECT_ID=firebase-project\n" +
+                    "FIREBASE_SERVICE_ACCOUNT_PATH=secrets/firebase-service-account.json\n",
+            )
             val env = mapOf("APP_ENV" to "test")
             assertEquals("123:file-token", AppConfig.fromSystemEnvironment(env, file).telegramBotToken)
-            assertEquals("456:env-token", AppConfig.fromSystemEnvironment(env + ("TELEGRAM_BOT_TOKEN" to "456:env-token"), file).telegramBotToken)
+            val overridden = AppConfig.fromSystemEnvironment(
+                env + mapOf(
+                    "TELEGRAM_BOT_TOKEN" to "456:env-token",
+                    "FIREBASE_PROJECT_ID" to "overridden-project",
+                ),
+                file,
+            )
+            assertEquals("456:env-token", overridden.telegramBotToken)
+            assertEquals("overridden-project", overridden.firebaseProjectId)
+            assertEquals("secrets/firebase-service-account.json", overridden.firebaseServiceAccountPath)
             Files.writeString(file, "TELEGRAM_BOT_TOKEN=123:first\nTELEGRAM_BOT_TOKEN=123:second\n")
             assertFailsWith<IllegalArgumentException> { AppConfig.fromSystemEnvironment(env, file) }
             Files.writeString(file, "TELEGRAM_BOT_TOKEN=invalid\n")
             assertFailsWith<IllegalArgumentException> { AppConfig.fromSystemEnvironment(env, file) }
+            Files.writeString(file, "FIREBASE_PROJECT_ID=one\nFIREBASE_PROJECT_ID=two\n")
+            assertFailsWith<IllegalArgumentException> { AppConfig.fromSystemEnvironment(env, file) }
         } finally {
             Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun firebaseProjectAndCredentialPathMustBeConfiguredTogether() {
+        assertFailsWith<IllegalArgumentException> {
+            AppConfig.fromEnv(mapOf("APP_ENV" to "local", "FIREBASE_PROJECT_ID" to "firebase-project"))
         }
     }
 }
