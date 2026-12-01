@@ -1702,7 +1702,6 @@ components:
         sales:
           type: string
           example: "750.00"
-          example: 0
     NotificationType:
       type: string
       enum: [ORDER_ACCEPTED, ORDER_REJECTED, ORDER_PREPARING, ORDER_READY]
