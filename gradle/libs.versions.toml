@@ -98,6 +98,8 @@ ktor-serverRateLimit = { module = "io.ktor:ktor-server-rate-limit-jvm", version.
 bcrypt = { module = "at.favre.lib:bcrypt", version = "0.10.2" }
 wrappers-browser = { module = "org.jetbrains.kotlin-wrappers:kotlin-browser", version.ref = "kotlin-wrappers" }
 kobweb-core = { module = "com.varabyte.kobweb:kobweb-core", version.ref = "kobweb" }
+kobweb-silk = { module = "com.varabyte.kobweb:silk-widgets", version.ref = "kobweb" }
+kobweb-silkFoundation = { module = "com.varabyte.kobweb:silk-foundation", version.ref = "kobweb" }
 compose-html-core = { module = "org.jetbrains.compose.html:html-core", version.ref = "compose-html" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebaseAdmin" }

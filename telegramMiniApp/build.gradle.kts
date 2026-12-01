@@ -31,6 +31,8 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.html.core)
             implementation(libs.kobweb.core)
+            implementation(libs.kobweb.silk)
+            implementation(libs.kobweb.silkFoundation)
             implementation(libs.kotlinx.serializationJson)
             implementation(libs.kotlinx.coroutinesCore)
         }

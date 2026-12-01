@@ -1,6 +1,10 @@
 package dev.livin.nammaoorufood.miniapp.pages
 
 import androidx.compose.runtime.*
+import com.varabyte.kobweb.compose.ui.Modifier
+import com.varabyte.kobweb.compose.ui.modifiers.attr
+import com.varabyte.kobweb.compose.ui.modifiers.classNames
+import com.varabyte.kobweb.compose.ui.toAttrs
 import com.varabyte.kobweb.core.Page
 import dev.livin.nammaoorufood.miniapp.*
 import kotlinx.coroutines.CancellationException
@@ -8,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.web.attributes.disabled
 import org.jetbrains.compose.web.dom.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 private fun FoodItemThumbnail(imageUrl: String?, name: String) {
@@ -15,9 +20,9 @@ private fun FoodItemThumbnail(imageUrl: String?, name: String) {
     var imageError by remember(imageUrl) { mutableStateOf(false) }
     val validUrl = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
 
-    Div(attrs = { classes("food-thumbnail-container") }) {
+    Div(attrs = Modifier.classNames("food-thumbnail-container").toAttrs()) {
         if (validUrl == null || imageError || !imageLoaded) {
-            Div(attrs = { classes("food-thumbnail-placeholder") }) {
+            Div(attrs = Modifier.classNames("food-thumbnail-placeholder").toAttrs()) {
                 Text("🍽️")
             }
         }
@@ -55,7 +60,7 @@ fun HomePage() {
                 return
             }
             if (match > start) Text(text.substring(start, match))
-            Span(attrs = { classes("search-highlight") }) {
+            Span(attrs = Modifier.classNames("search-highlight").toAttrs()) {
                 Text(text.substring(match, match + term.length))
             }
             start = match + term.length
@@ -145,7 +150,7 @@ fun HomePage() {
     LaunchedEffect(searchQuery, searchEdited, loading, api) {
         val client = api ?: return@LaunchedEffect
         if (!searchEdited || loading) return@LaunchedEffect
-        delay(500)
+        delay(500.milliseconds)
         busy = true
         try {
             showError { loadHotels(client, 1, searchQuery) }
@@ -157,32 +162,32 @@ fun HomePage() {
     LaunchedEffect(countdownSeconds) {
         val seconds = countdownSeconds ?: return@LaunchedEffect
         if (seconds > 0) {
-            delay(1_000)
+            delay(1_000.milliseconds)
             countdownSeconds = seconds - 1
         }
     }
 
     Main {
-        Div(attrs = { classes("header") }) {
+        Div(attrs = Modifier.classNames("header").toAttrs()) {
             Div {
-                Div(attrs = { classes("brand") }) { Text("Namma Ooru Food") }
+                Div(attrs = Modifier.classNames("brand").toAttrs()) { Text("Namma Ooru Food") }
                 H1 { Text(selected?.name ?: "Find your food") }
-                P(attrs = { classes("muted") }) { Text("Local favourites, ready for pickup.") }
+                P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Local favourites, ready for pickup.") }
             }
         }
-        if (mockMode) Div(attrs = { classes("notice"); attr("role", "status") }) {
+        if (mockMode) Div(attrs = Modifier.classNames("notice").attr("role", "status").toAttrs()) {
             Text("Mock mode: sample data only. Orders are not sent and are cleared on reload.")
         }
-        if (error != null) Div(attrs = { classes("error"); attr("role", "alert") }) { Text(error!!) }
-        if (notice != null) Div(attrs = { classes("notice"); attr("role", "status") }) { Text(notice!!) }
+        if (error != null) Div(attrs = Modifier.classNames("error").attr("role", "alert").toAttrs()) { Text(error!!) }
+        if (notice != null) Div(attrs = Modifier.classNames("notice").attr("role", "status").toAttrs()) { Text(notice!!) }
         if (loading) {
-            P(attrs = { classes("muted") }) { Text("Connecting to Telegram…") }
+            P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Connecting to Telegram…") }
         } else if (api == null) {
-            P(attrs = { classes("muted") }) { Text("Please reopen the Mini App from your bot and try again.") }
+            P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Please reopen the Mini App from your bot and try again.") }
         } else {
             val client = api!!
             if (selected == null) {
-                Div(attrs = { classes("section-title") }) {
+                Div(attrs = Modifier.classNames("section-title").toAttrs()) {
                     H2 { Text("Open hotels") }
                     Button(attrs = {
                         classes("button", "secondary")
@@ -207,22 +212,20 @@ fun HomePage() {
                         page = 1
                     }
                 })
-                if (hotels.isEmpty()) P(attrs = { classes("card", "muted") }) {
+                if (hotels.isEmpty()) P(attrs = Modifier.classNames("card", "muted").toAttrs()) {
                     Text(if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.")
                 }
                 hotels.forEach { hotel ->
-                    Div(attrs = { classes("card", "stack") }) {
+                    Div(attrs = Modifier.classNames("card", "stack").toAttrs()) {
                         hotel.imageUrl?.takeIf { it.isNotBlank() }?.let { imageUrl ->
-                            Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = {
-                                classes("hotel-image")
-                            })
+                            Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = Modifier.classNames("hotel-image").toAttrs())
                         }
-                        Div(attrs = { classes("row") }) {
+                        Div(attrs = Modifier.classNames("row").toAttrs()) {
                             H3 { HighlightMatches(hotel.name, searchQuery) }
-                            Span(attrs = { classes("badge") }) { Text("Open") }
+                            Span(attrs = Modifier.classNames("badge").toAttrs()) { Text("Open") }
                         }
-                        P(attrs = { classes("muted") }) { HighlightMatches(hotel.address, searchQuery) }
-                        hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
+                        P(attrs = Modifier.classNames("muted").toAttrs()) { HighlightMatches(hotel.address, searchQuery) }
+                        hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = Modifier.classNames("muted").toAttrs()) { Text(it) } }
                         Button(attrs = {
                             classes("button", "secondary")
                             if (busy || (pendingKey != null && cartHotelId != hotel.id)) disabled()
@@ -245,13 +248,13 @@ fun HomePage() {
                     }
                 }
 
-                Div(attrs = { classes("row") }) {
+                Div(attrs = Modifier.classNames("row").toAttrs()) {
                     Button(attrs = {
                         classes("button", "secondary")
                         if (page <= 1 || busy) disabled()
                         onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1, searchQuery) }; busy = false } }
                     }) { Text("Previous") }
-                    Span(attrs = { classes("muted") }) { Text("Page $page") }
+                    Span(attrs = Modifier.classNames("muted").toAttrs()) { Text("Page $page") }
                     Button(attrs = {
                         classes("button", "secondary")
                         if (page * 20 >= total || busy) disabled()
@@ -264,21 +267,21 @@ fun HomePage() {
                     if (busy || submittingOrder) disabled()
                     onClick { requestLeave() }
                 }) { Text("← All hotels") }
-                Div(attrs = { classes("section-title") }) { H2 { Text("Menu") } }
-                if (menu.isEmpty()) P(attrs = { classes("card", "muted") }) { Text("No items are available right now.") }
+                Div(attrs = Modifier.classNames("section-title").toAttrs()) { H2 { Text("Menu") } }
+                if (menu.isEmpty()) P(attrs = Modifier.classNames("card", "muted").toAttrs()) { Text("No items are available right now.") }
                 menu.forEach { item ->
                     val quantity = quantities[item.id] ?: 0
-                    Div(attrs = { classes("card", "menu-item-row") }) {
+                    Div(attrs = Modifier.classNames("card", "menu-item-row").toAttrs()) {
                         FoodItemThumbnail(imageUrl = item.imageUrl, name = item.name)
-                        Div(attrs = { classes("menu-item-info") }) {
+                        Div(attrs = Modifier.classNames("menu-item-info").toAttrs()) {
                             H3 { Text(item.name) }
-                            item.description?.takeIf { it.isNotBlank() }?.let { P(attrs = { classes("muted") }) { Text(it) } }
-                            Span(attrs = { classes("price") }) { Text("₹${item.price}") }
+                            item.description?.takeIf { it.isNotBlank() }?.let { P(attrs = Modifier.classNames("muted").toAttrs()) { Text(it) } }
+                            Span(attrs = Modifier.classNames("price").toAttrs()) { Text("₹${item.price}") }
                         }
                         if (!item.available) {
-                            Span(attrs = { classes("unavailable") }) { Text("Unavailable") }
+                            Span(attrs = Modifier.classNames("unavailable").toAttrs()) { Text("Unavailable") }
                         } else {
-                            Div(attrs = { classes("counter") }) {
+                            Div(attrs = Modifier.classNames("counter").toAttrs()) {
                                 Button(attrs = {
                                     classes("button", "secondary")
                                     if (quantity == 0 || busy || pendingKey != null) disabled()
@@ -297,10 +300,10 @@ fun HomePage() {
                 }
 
                 if (selectedOrderLines.isNotEmpty()) {
-                    Div(attrs = { classes("card", "stack") }) {
+                    Div(attrs = Modifier.classNames("card", "stack").toAttrs()) {
                         H3 { Text("Your order") }
-                        P(attrs = { classes("muted") }) { Text("${selectedOrderLines.sumOf { it.quantity }} items · Pay at pickup") }
-                        P(attrs = { classes("price") }) { Text("Estimated total: ₹${estimatedTotal(menu, quantities)}") }
+                        P(attrs = Modifier.classNames("muted").toAttrs()) { Text("${selectedOrderLines.sumOf { it.quantity }} items · Pay at pickup") }
+                        P(attrs = Modifier.classNames("price").toAttrs()) { Text("Estimated total: ₹${estimatedTotal(menu, quantities)}") }
                         TextInput(attrs = {
                             attr("placeholder", "Note for the hotel (optional)")
                             attr("aria-label", "Note for the hotel")
@@ -327,7 +330,7 @@ fun HomePage() {
         }
 
         if (showLeaveConfirmation) {
-            Div(attrs = { classes("dialog-backdrop"); attr("role", "presentation") }) {
+            Div(attrs = Modifier.classNames("dialog-backdrop").attr("role", "presentation").toAttrs()) {
                 Div(attrs = {
                     classes("confirmation-dialog")
                     attr("role", "dialog")
@@ -336,7 +339,7 @@ fun HomePage() {
                 }) {
                     H2(attrs = { attr("id", "leave-dialog-title") }) { Text("Leave This Page?") }
                     P { Text("Are you sure you want to leave this page? Your current cart and order progress may be affected.") }
-                    Div(attrs = { classes("dialog-actions") }) {
+                    Div(attrs = Modifier.classNames("dialog-actions").toAttrs()) {
                         Button(attrs = {
                             classes("button", "secondary")
                             onClick { showLeaveConfirmation = false }
@@ -356,7 +359,7 @@ fun HomePage() {
         }
 
         if (countdownSeconds != null) {
-            Div(attrs = { classes("dialog-backdrop"); attr("role", "presentation") }) {
+            Div(attrs = Modifier.classNames("dialog-backdrop").attr("role", "presentation").toAttrs()) {
                 Div(attrs = {
                     classes("confirmation-dialog")
                     attr("role", "dialog")
@@ -365,17 +368,17 @@ fun HomePage() {
                 }) {
                     H2(attrs = { attr("id", "order-confirm-title") }) { Text("Confirm Your Order") }
                     P { Text("Review your order before placing it.") }
-                    Div(attrs = { classes("order-summary") }) {
+                    Div(attrs = Modifier.classNames("order-summary").toAttrs()) {
                         P { Text("Hotel: ${selected?.name.orEmpty()}") }
                         selectedOrderLines.forEach { line ->
                             val itemName = menu.firstOrNull { it.id == line.foodItemId }?.name ?: "Food item"
                             P { Text("$itemName × ${line.quantity}") }
                         }
-                        P(attrs = { classes("price") }) {
+                        P(attrs = Modifier.classNames("price").toAttrs()) {
                             Text("Total Amount: ₹${estimatedTotal(menu, quantities)}")
                         }
                     }
-                    Div(attrs = { classes("dialog-actions", "order-dialog-actions") }) {
+                    Div(attrs = Modifier.classNames("dialog-actions", "order-dialog-actions").toAttrs()) {
                         Button(attrs = {
                             classes("button", "secondary")
                             if (submittingOrder) disabled()
@@ -429,7 +432,7 @@ fun HomePage() {
                             if (submittingOrder) {
                                 Span(attrs = { classes("loading-indicator"); attr("aria-hidden", "true") })
                                 Text("Placing order…")
-                            } else if (countdownSeconds != null) {
+                            } else if (countdownSeconds != null && countdownSeconds!! > 0) {
                                 Text("Place Order (${countdownSeconds}s)")
                             } else {
                                 Text("Place Order")

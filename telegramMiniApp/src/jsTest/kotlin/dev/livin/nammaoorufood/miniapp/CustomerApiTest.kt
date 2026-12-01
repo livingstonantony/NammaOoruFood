@@ -54,7 +54,7 @@ class CustomerApiTest {
             val response = js("({})")
             response.status = 200
             val body = when {
-                url == "https://vintage-headers-queue-discipline.trycloudflare.com/auth/telegram" -> {
+                url == "${Config.apiBaseUrl}/auth/telegram" -> {
                     authBody = options.body as String
                     """{"accessToken":"access","refreshToken":"refresh","expiresInSeconds":900,"user":{"id":1,"displayName":"Ravi","role":"CUSTOMER"}}"""
                 }
@@ -82,9 +82,9 @@ class CustomerApiTest {
             assertEquals(listOf("Bearer " + "access"), authHeaders)
             assertEquals(
                 listOf(
-                    "https://vintage-headers-queue-discipline.trycloudflare.com/auth/telegram",
-                    "https://vintage-headers-queue-discipline.trycloudflare.com/hotels?openOnly=true&page=1&pageSize=20",
-                    "https://vintage-headers-queue-discipline.trycloudflare.com/hotels/7/menu",
+                    "${Config.apiBaseUrl}/auth/telegram",
+                    "${Config.apiBaseUrl}/hotels?openOnly=true&page=1&pageSize=20",
+                    "${Config.apiBaseUrl}/hotels/7/menu",
                 ),
                 urls,
             )
