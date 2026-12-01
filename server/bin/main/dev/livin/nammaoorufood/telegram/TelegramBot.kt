@@ -42,6 +42,21 @@ private data class UpdatesResponse(val ok: Boolean, val result: List<TelegramUpd
 private data class SendResponse(val ok: Boolean, val error_code: Int? = null, val parameters: TelegramParameters? = null)
 
 @Serializable
+internal data class TelegramBotCommand(val command: String, val description: String)
+
+@Serializable
+internal data class SetMyCommandsRequest(val commands: List<TelegramBotCommand>)
+
+internal fun telegramCommandsRequest() = SetMyCommandsRequest(
+    listOf(
+        TelegramBotCommand("start", "Start using Namma Ooru Food"),
+        TelegramBotCommand("help", "Show help and ordering options"),
+        TelegramBotCommand("orders", "View your active orders"),
+        TelegramBotCommand("cancel", "Cancel a placed order by order number"),
+    ),
+)
+
+@Serializable
 internal data class TelegramWebApp(val url: String)
 
 @Serializable
@@ -66,6 +81,7 @@ internal fun telegramMessage(chatId: Long, text: String, miniAppUrl: String?, pa
 class TelegramApiException(val code: Int, val retryAfter: Int? = null) : RuntimeException("Telegram API error $code")
 
 interface TelegramTransport {
+    fun setCommands()
     fun updates(offset: Long?): List<TelegramUpdate>
     fun send(chatId: Long, text: String, miniAppUrl: String? = null, parseMode: String? = null)
 }
@@ -74,6 +90,16 @@ class TelegramHttpTransport(token: String) : TelegramTransport {
     private val base = "https://api.telegram.org/bot$token/"
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    override fun setCommands() {
+        val body = request("setMyCommands", json.encodeToString(telegramCommandsRequest()), 15)
+        val response = try {
+            json.decodeFromString<SendResponse>(body)
+        } catch (_: IllegalArgumentException) {
+            throw IOException("Invalid Telegram API response")
+        }
+        if (!response.ok) throw TelegramApiException(response.error_code ?: 0, response.parameters?.retry_after)
+    }
 
     override fun updates(offset: Long?): List<TelegramUpdate> {
         val suffix = "getUpdates?timeout=25&allowed_updates=%5B%22message%22%5D" +
@@ -117,7 +143,14 @@ class TelegramBot(
     private val log: Logger,
     private val miniAppUrl: String? = null,
 ) {
+    @Volatile
+    private var commandsRegistered = false
+
     fun pollOnce() {
+        if (!commandsRegistered) {
+            transport.setCommands()
+            commandsRegistered = true
+        }
         val offset = db.transaction { conn ->
             conn.prepareStatement(
                 "UPDATE telegram_bot_state SET next_offset = NULL, last_update_at = NULL WHERE id = 1 AND last_update_at < UTC_TIMESTAMP(3) - INTERVAL 6 DAY",
@@ -156,33 +189,42 @@ class TelegramBot(
                         }
                         val text = message.text.orEmpty().trim()
                         val command = text.substringBefore(' ').substringBefore('@')
-                        val response = when (command) {
-                            "/start", "/help" -> if (miniAppUrl?.endsWith("?mock=true") == true) {
+                        val responses = when (command) {
+                            "/start", "/help" -> listOf(if (miniAppUrl?.endsWith("?mock=true") == true) {
                                 "Welcome to Namma Ooru Food. The Mini App is in mock mode: orders are simulated and will not appear in the bot or owner app."
                             } else {
                                 "Welcome to Namma Ooru Food. Open the Mini App to order. Use /orders to view active orders and /cancel ORDER_ID to cancel a placed order."
-                            }
+                            })
                             "/orders" -> {
-                                val active = orders.activeCustomerOrders(conn, user.id)
-                                if (active.isEmpty()) "You have no active orders." else
-                                    active.take(20).joinToString("\n") { "#${it.id} ${it.hotelName}: ${it.status}" } +
-                                        if (active.size > 20) "\nMore orders are available in the Mini App." else ""
+                                val active = orders.activeCustomerOrderDetails(conn, user.id)
+                                if (active.isEmpty()) listOf("You have no active orders.") else buildList {
+                                    active.take(20).forEach {
+                                        add(TelegramOutbox.orderMessage(it, html = false))
+                                    }
+                                    if (active.size > 20) add("More orders are available in the Mini App.")
+                                }
                             }
                             "/cancel" -> {
                                 val id = text.substringAfter(' ', "").trim().toLongOrNull()
-                                if (id == null || id <= 0) "Use /cancel ORDER_ID." else try {
+                                if (id == null || id <= 0) listOf("Use /cancel ORDER_ID.") else try {
                                     val result = orders.cancelCustomerOrder(conn, user.id, id)
                                     changedOrder = result.id to result.hotelId
-                                    "Order #$id cancelled."
+                                    listOf("Order #$id cancelled.")
                                 } catch (_: NotFoundException) {
-                                    "Order not found."
+                                    listOf("Order not found.")
                                 } catch (_: ConflictException) {
-                                    "Order #$id can no longer be cancelled."
+                                    listOf("Order #$id can no longer be cancelled.")
                                 }
                             }
-                            else -> "Use /orders to view active orders, /cancel ORDER_ID to cancel a placed order, or open the Mini App to order."
+                            else -> listOf("Use /orders to view active orders, /cancel ORDER_ID to cancel a placed order, or open the Mini App to order.")
                         }
-                        TelegramOutbox.reply(conn, user.id, update.update_id, response, command == "/start" || command == "/help")
+                        TelegramOutbox.replies(
+                            conn,
+                            user.id,
+                            update.update_id,
+                            responses,
+                            command == "/start" || command == "/help",
+                        )
                     }
                 }
             }

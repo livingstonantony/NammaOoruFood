@@ -1,5 +1,5 @@
 package dev.livin.nammaoorufood.miniapp
 
 object Config {
-    const val apiBaseUrl = "https://beach-thought-occurring-sky.trycloudflare.com"
+    const val apiBaseUrl = " https://stability-cooperative-challenge-conventional.trycloudflare.com    "
 }

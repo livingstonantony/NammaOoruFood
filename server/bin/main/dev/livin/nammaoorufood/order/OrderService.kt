@@ -14,11 +14,18 @@ import dev.livin.nammaoorufood.plugins.NotFoundException
 import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
 import dev.livin.nammaoorufood.websocket.ServerEventBus
+import dev.livin.nammaoorufood.telegram.TelegramOutbox
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Clock
-import java.time.ZonedDateTime
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 class OrderService(
     private val db: Database,
@@ -67,7 +74,9 @@ class OrderService(
                     hotels.decrementStock(conn, hotel.id, itemId, qty)
                 }
                 ServerEventBus.broadcast("MENU_UPDATED", hotel.id)
-                val dto = orders.findById(conn, id)!!.toDto()
+                val order = orders.findById(conn, id)!!
+                TelegramOutbox.orderChanged(conn, order)
+                val dto = order.toDto()
                 ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
                 dto to true
             }
@@ -112,17 +121,24 @@ class OrderService(
     fun cancel(p: UserPrincipal, orderId: Long): OrderDto {
         if (p.role != Role.CUSTOMER) throw ForbiddenException()
         val dto = db.transaction { conn ->
-            val order = orders.findByIdForUpdate(conn, orderId)?.takeIf { it.customerId == p.userId }
-                ?: throw NotFoundException("Order not found")
-            if (!OrderStateMachine.canTransition(order.status, OrderStatus.CANCELLED)) {
-                throw ConflictException("Order can no longer be cancelled")
-            }
-            orders.updateStatus(conn, order.id, OrderStatus.CANCELLED)
-            orders.findById(conn, order.id)!!.toDto()
+            cancelCustomerOrder(conn, p.userId, orderId)
         }
+
         ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
         ServerEventBus.broadcast("MENU_UPDATED", dto.hotelId)
         return dto
+    }
+
+    fun cancelCustomerOrder(conn: java.sql.Connection, customerId: Long, orderId: Long): OrderDto {
+        val order = orders.findByIdForUpdate(conn, orderId)?.takeIf { it.customerId == customerId }
+            ?: throw NotFoundException("Order not found")
+        if (!OrderStateMachine.canTransition(order.status, OrderStatus.CANCELLED)) {
+            throw ConflictException("Order can no longer be cancelled")
+        }
+        orders.updateStatus(conn, order.id, OrderStatus.CANCELLED)
+        val updated = orders.findById(conn, order.id)!!
+        TelegramOutbox.orderChanged(conn, updated)
+        return updated.toDto()
     }
 
     fun updateStatus(p: UserPrincipal, orderId: Long, status: OrderStatus): OrderDto {
@@ -141,13 +157,10 @@ class OrderService(
             if (!OrderStateMachine.canTransition(order.status, target)) {
                 throw ConflictException("Cannot change order from ${order.status} to $target")
             }
-            if (target == OrderStatus.ACCEPTED) {
-                val day = ZonedDateTime.now(clock.withZone(BUSINESS_ZONE)).toLocalDate()
-                orders.insertToken(conn, order.id, order.hotelId, day, orders.nextTokenNumber(conn, order.hotelId, day))
-            }
             orders.updateStatus(conn, order.id, target)
             val updated = orders.findById(conn, order.id)!!
             notify(conn, updated)
+            TelegramOutbox.orderChanged(conn, updated)
             val dto = updated.toDto()
             ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
             dto
@@ -157,10 +170,10 @@ class OrderService(
     // Written in the same transaction as the status change, so a notification exists iff the status was persisted.
     private fun notify(conn: java.sql.Connection, o: Order) {
         val (type, title, message) = when (o.status) {
-            OrderStatus.ACCEPTED -> Triple(NotificationType.ORDER_ACCEPTED, "Order accepted", "${o.hotelName} accepted your order. Your token is ${o.pickupToken}.")
+            OrderStatus.ACCEPTED -> Triple(NotificationType.ORDER_ACCEPTED, "Order accepted", "${o.hotelName} accepted your order. Use order #${o.id} when you collect it.")
             OrderStatus.REJECTED -> Triple(NotificationType.ORDER_REJECTED, "Order rejected", "${o.hotelName} could not accept your order.")
             OrderStatus.PREPARING -> Triple(NotificationType.ORDER_PREPARING, "Preparing your food", "${o.hotelName} is preparing your order.")
-            OrderStatus.READY_FOR_PICKUP -> Triple(NotificationType.ORDER_READY, "Order ready for pickup", "Your order is ready at ${o.hotelName}. Show token ${o.pickupToken}.")
+            OrderStatus.READY_FOR_PICKUP -> Triple(NotificationType.ORDER_READY, "Order ready for pickup", "Your order is ready at ${o.hotelName}. Show order #${o.id} at the counter.")
             else -> return
         }
         notifications.insert(conn, o.customerId, o.id, type, title, message)
@@ -169,9 +182,15 @@ class OrderService(
     fun active(p: UserPrincipal): List<OrderDto> {
         if (p.role != Role.CUSTOMER) throw ForbiddenException()
         return db.transaction { conn ->
-            orders.listActiveForCustomer(conn, p.userId).map { it.toDto() }
+            activeCustomerOrders(conn, p.userId)
         }
     }
+
+    fun activeCustomerOrders(conn: java.sql.Connection, customerId: Long): List<OrderDto> =
+        activeCustomerOrderDetails(conn, customerId).map { it.toDto() }
+
+    fun activeCustomerOrderDetails(conn: java.sql.Connection, customerId: Long): List<Order> =
+        orders.listActiveForCustomer(conn, customerId)
 
     fun ownerOrders(p: UserPrincipal, hotelId: Long?, statuses: Set<OrderStatus>, page: Int, pageSize: Int): OrderPage {
         if (p.role != Role.HOTEL_OWNER) throw ForbiddenException()
@@ -203,6 +222,69 @@ class OrderService(
             )
         }
     }
+
+    fun salesReport(p: UserPrincipal, period: String?, fromText: String?, toText: String?): OwnerSalesReport {
+        if (p.role != Role.HOTEL_OWNER) throw ForbiddenException()
+        val today = clock.instant().atZone(BUSINESS_ZONE).toLocalDate()
+        val (from, to) = when (period?.lowercase() ?: "today") {
+            "today" -> today to today
+            "week" -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) to today
+            "month" -> today.withDayOfMonth(1) to today
+            "custom" -> {
+                val fromDate = parseReportDate(fromText, "from")
+                val toDate = parseReportDate(toText, "to")
+                fromDate to toDate
+            }
+            else -> throw ValidationException("Invalid sales report period")
+        }
+        if (to.isBefore(from)) throw ValidationException("'to' must not be before 'from'")
+        if (from.isAfter(today) || to.isAfter(today)) throw ValidationException("Future dates are not allowed")
+        if (ChronoUnit.DAYS.between(from, to) > 366) throw ValidationException("Date range must not exceed 366 days")
+
+        val start = from.atStartOfDay(BUSINESS_ZONE).toInstant()
+        val endExclusive = to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant()
+        return db.transaction { conn ->
+            val completedOrders = orders.completedOrderSalesForOwner(conn, p.userId, start, endExclusive)
+            val totalSales = completedOrders.fold(BigDecimal.ZERO) { total, order -> total + order.total }
+            val dailySales = completedOrders
+                .groupBy { it.completedAt.atZone(BUSINESS_ZONE).toLocalDate() }
+                .mapValues { (_, sales) -> sales.fold(BigDecimal.ZERO) { total, order -> total + order.total } }
+            val dailyRows = generateSequence(from) { date -> if (date == to) null else date.plusDays(1) }
+                .map { date ->
+                    OwnerDailySales(date.toString(), (dailySales[date] ?: BigDecimal.ZERO).moneyString())
+                }
+                .toList()
+            val bestSellingItems = orders.bestSellingItemsForOwner(conn, p.userId, start, endExclusive)
+                .map { OwnerBestSellingItem(it.name, it.quantitySold, it.sales.moneyString()) }
+
+            OwnerSalesReport(
+                from = from.toString(),
+                to = to.toString(),
+                today = today.toString(),
+                todayEpochMillis = today.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+                totalSales = totalSales.moneyString(),
+                completedOrderCount = completedOrders.size,
+                averageOrderValue = if (completedOrders.isEmpty()) {
+                    BigDecimal.ZERO.moneyString()
+                } else {
+                    totalSales.divide(BigDecimal.valueOf(completedOrders.size.toLong()), 2, RoundingMode.HALF_UP).toPlainString()
+                },
+                dailySales = dailyRows,
+                bestSellingItems = bestSellingItems,
+            )
+        }
+    }
+
+    private fun parseReportDate(value: String?, name: String): LocalDate {
+        if (value == null) throw ValidationException("'$name' date is required")
+        return try {
+            LocalDate.parse(value)
+        } catch (_: DateTimeParseException) {
+            throw ValidationException("'$name' must be a date in yyyy-MM-dd format")
+        }
+    }
+
+    private fun BigDecimal.moneyString(): String = setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     private companion object {
         const val MAX_QUANTITY = 20

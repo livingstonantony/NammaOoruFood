@@ -30,7 +30,6 @@ data class Order(
     val total: BigDecimal,
     val note: String?,
     val items: List<OrderItem>,
-    val pickupToken: Int?,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -59,7 +58,6 @@ data class OrderDto(
     val total: String,
     val note: String?,
     val items: List<OrderItemDto>,
-    val pickupToken: Int?,
     val createdAt: String,
     val updatedAt: String,
 )
@@ -70,7 +68,7 @@ data class OrderPage(val items: List<OrderDto>, val page: Int, val pageSize: Int
 fun Order.toDto() = OrderDto(
     id, hotelId, hotelName, customerName, status, total.setScale(2).toPlainString(), note,
     items.map { OrderItemDto(it.foodItemId, it.name, it.unitPrice.setScale(2).toPlainString(), it.quantity, it.lineTotal.setScale(2).toPlainString()) },
-    pickupToken, createdAt.toString(), updatedAt.toString(),
+    createdAt.toString(), updatedAt.toString(),
 )
 
 @Serializable
@@ -86,6 +84,29 @@ data class OwnerDashboard(
     val completedToday: Int,
     val rejectedToday: Int,
 )
+
+@Serializable
+data class OwnerSalesReport(
+    val from: String,
+    val to: String,
+    val today: String,
+    val todayEpochMillis: Long,
+    val totalSales: String,
+    val completedOrderCount: Int,
+    val averageOrderValue: String,
+    val dailySales: List<OwnerDailySales>,
+    val bestSellingItems: List<OwnerBestSellingItem>,
+)
+
+@Serializable
+data class OwnerDailySales(val date: String, val sales: String)
+
+@Serializable
+data class OwnerBestSellingItem(val name: String, val quantitySold: Long, val sales: String)
+
+data class CompletedOrderSale(val completedAt: Instant, val total: BigDecimal)
+
+data class BestSellingItemSale(val name: String, val quantitySold: Long, val sales: BigDecimal)
 
 // [from] is inclusive and [to] exclusive (UTC instants).
 data class AdminOrderFilter(

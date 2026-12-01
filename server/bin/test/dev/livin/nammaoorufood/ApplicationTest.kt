@@ -13,7 +13,7 @@ class ApplicationTest {
     private val testConfig = AppConfig.fromEnv(
         System.getenv() + mapOf(
             "APP_ENV" to "test",
-            "DB_URL" to "jdbc:mysql://localhost:3306/nammaoorufood_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC",
+            "DB_URL" to testDatabaseUrl(),
         ),
     )
 
@@ -28,7 +28,9 @@ class ApplicationTest {
             val tables = c.createStatement().executeQuery("SHOW TABLES").use { rs ->
                 generateSequence { if (rs.next()) rs.getString(1) else null }.toSet()
             }
-            assertTrue(tables.containsAll(listOf("users", "hotels", "orders", "order_items", "pickup_tokens")))
+            assertTrue(tables.containsAll(listOf("users", "hotels", "orders", "order_items")))
+            assertFalse(tables.contains("pickup_tokens"))
+            assertFalse(tables.contains("hotel_token_counters"))
         }
     }
 

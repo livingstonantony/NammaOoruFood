@@ -1,10 +1,8 @@
 package dev.livin.nammaoorufood.order
 
-import dev.livin.nammaoorufood.database.HotelTokenCountersTable
 import dev.livin.nammaoorufood.database.HotelsTable
 import dev.livin.nammaoorufood.database.OrderItemsTable
 import dev.livin.nammaoorufood.database.OrdersTable
-import dev.livin.nammaoorufood.database.PickupTokensTable
 import dev.livin.nammaoorufood.database.UsersTable
 import dev.livin.nammaoorufood.user.Role
 import org.jetbrains.exposed.exceptions.ExposedSQLException
@@ -15,23 +13,19 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.plus
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.count
 import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.upsert
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.sum
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.innerJoin
-import org.jetbrains.exposed.sql.leftJoin
 import java.math.BigDecimal
 import java.sql.Connection
 import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -46,12 +40,12 @@ interface OrderRepository {
     fun countForAdmin(conn: Connection, filter: AdminOrderFilter): Int
     fun findByIdForUpdate(conn: Connection, id: Long): Order?
     fun updateStatus(conn: Connection, id: Long, status: OrderStatus)
-    fun nextTokenNumber(conn: Connection, hotelId: Long, day: LocalDate): Int
-    fun insertToken(conn: Connection, orderId: Long, hotelId: Long, day: LocalDate, number: Int)
     fun listForOwner(conn: Connection, ownerId: Long, hotelId: Long?, statuses: Collection<OrderStatus>, limit: Int, offset: Int): List<Order>
     fun countForOwner(conn: Connection, ownerId: Long, hotelId: Long?, statuses: Collection<OrderStatus>): Int
     fun statusCountsForOwner(conn: Connection, ownerId: Long, since: Instant): Map<OrderStatus, Int>
     fun salesForOwner(conn: Connection, ownerId: Long, since: Instant): BigDecimal
+    fun completedOrderSalesForOwner(conn: Connection, ownerId: Long, from: Instant, to: Instant): List<CompletedOrderSale>
+    fun bestSellingItemsForOwner(conn: Connection, ownerId: Long, from: Instant, to: Instant): List<BestSellingItemSale>
 }
 
 private fun Instant.utc() = LocalDateTime.ofInstant(this, ZoneOffset.UTC)
@@ -60,7 +54,6 @@ class ExposedOrderRepository : OrderRepository {
     private val orderDetails = OrdersTable
         .innerJoin(HotelsTable, { OrdersTable.hotelId }, { HotelsTable.id })
         .innerJoin(UsersTable, { OrdersTable.customerId }, { UsersTable.id })
-        .leftJoin(PickupTokensTable, { OrdersTable.id }, { PickupTokensTable.orderId })
 
     override fun create(
         conn: Connection,
@@ -164,30 +157,6 @@ class ExposedOrderRepository : OrderRepository {
         OrdersTable.update({ OrdersTable.id eq id }) { it[OrdersTable.status] = status }
     }
 
-    override fun nextTokenNumber(conn: Connection, hotelId: Long, day: LocalDate): Int {
-        HotelTokenCountersTable.upsert(
-            onUpdate = {
-                it[HotelTokenCountersTable.lastToken] = HotelTokenCountersTable.lastToken + 1
-            },
-        ) {
-            it[HotelTokenCountersTable.hotelId] = hotelId
-            it[tokenDate] = day
-            it[lastToken] = 1
-        }
-        return HotelTokenCountersTable.selectAll().where {
-            (HotelTokenCountersTable.hotelId eq hotelId) and (HotelTokenCountersTable.tokenDate eq day)
-        }.single()[HotelTokenCountersTable.lastToken]
-    }
-
-    override fun insertToken(conn: Connection, orderId: Long, hotelId: Long, day: LocalDate, number: Int) {
-        PickupTokensTable.insert {
-            it[PickupTokensTable.orderId] = orderId
-            it[PickupTokensTable.hotelId] = hotelId
-            it[PickupTokensTable.tokenDate] = day
-            it[PickupTokensTable.tokenNumber] = number
-        }
-    }
-
     private fun ownerConditions(ownerId: Long, hotelId: Long?, statuses: Collection<OrderStatus>): List<Op<Boolean>> = buildList {
         add(HotelsTable.ownerId eq ownerId)
         hotelId?.let { add(OrdersTable.hotelId eq it) }
@@ -234,6 +203,59 @@ class ExposedOrderRepository : OrderRepository {
             }
             .single()[OrdersTable.total.sum()] ?: BigDecimal.ZERO
 
+    override fun completedOrderSalesForOwner(
+        conn: Connection,
+        ownerId: Long,
+        from: Instant,
+        to: Instant,
+    ): List<CompletedOrderSale> {
+        val start = LocalDateTime.ofInstant(from, ZoneOffset.UTC)
+        val end = LocalDateTime.ofInstant(to, ZoneOffset.UTC)
+        return OrdersTable.innerJoin(HotelsTable, { OrdersTable.hotelId }, { HotelsTable.id })
+            .select(OrdersTable.total, OrdersTable.updatedAt)
+            .where {
+                (HotelsTable.ownerId eq ownerId) and
+                    (OrdersTable.status eq OrderStatus.COMPLETED) and
+                    (OrdersTable.updatedAt greaterEq start) and
+                    (OrdersTable.updatedAt less end)
+            }
+            .map { row ->
+                CompletedOrderSale(row[OrdersTable.updatedAt].toInstant(ZoneOffset.UTC), row[OrdersTable.total])
+            }
+    }
+
+    override fun bestSellingItemsForOwner(
+        conn: Connection,
+        ownerId: Long,
+        from: Instant,
+        to: Instant,
+    ): List<BestSellingItemSale> {
+        val start = LocalDateTime.ofInstant(from, ZoneOffset.UTC)
+        val end = LocalDateTime.ofInstant(to, ZoneOffset.UTC)
+        val quantitySum = OrderItemsTable.quantity.sum()
+        val salesSum = OrderItemsTable.lineTotal.sum()
+        return OrderItemsTable
+            .innerJoin(OrdersTable, { OrderItemsTable.orderId }, { OrdersTable.id })
+            .innerJoin(HotelsTable, { OrdersTable.hotelId }, { HotelsTable.id })
+            .select(OrderItemsTable.itemName, quantitySum, salesSum)
+            .where {
+                (HotelsTable.ownerId eq ownerId) and
+                    (OrdersTable.status eq OrderStatus.COMPLETED) and
+                    (OrdersTable.updatedAt greaterEq start) and
+                    (OrdersTable.updatedAt less end)
+            }
+            .groupBy(OrderItemsTable.itemName)
+            .orderBy(quantitySum, SortOrder.DESC)
+            .limit(5)
+            .map { row ->
+                BestSellingItemSale(
+                    row[OrderItemsTable.itemName],
+                    (row[quantitySum] ?: 0).toLong(),
+                    row[salesSum] ?: BigDecimal.ZERO,
+                )
+            }
+    }
+
     private fun ResultRow.toOrder(): Order {
         val orderId = this[OrdersTable.id]
         val items = OrderItemsTable.selectAll().where { OrderItemsTable.orderId eq orderId }
@@ -257,7 +279,6 @@ class ExposedOrderRepository : OrderRepository {
             total = this[OrdersTable.total],
             note = this[OrdersTable.note],
             items = items,
-            pickupToken = this.getOrNull(PickupTokensTable.tokenNumber),
             createdAt = this[OrdersTable.createdAt].toInstant(ZoneOffset.UTC),
             updatedAt = this[OrdersTable.updatedAt].toInstant(ZoneOffset.UTC),
         )

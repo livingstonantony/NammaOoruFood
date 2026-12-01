@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import dev.livin.nammaoorufood.telegram.telegramMessage
+import dev.livin.nammaoorufood.telegram.telegramCommandsRequest
 
 class TelegramConfigTest {
     @Test
@@ -43,6 +44,22 @@ class TelegramConfigTest {
         ).jsonObject
         assertEquals("HTML", htmlMessage["parse_mode"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun telegramCommandMenuPublishesSupportedCommandsAndUsage() {
+        val encoded = Json.encodeToString(telegramCommandsRequest())
+        val commands = Json.parseToJsonElement(encoded).jsonObject["commands"]!!.jsonArray
+
+        assertEquals(
+            listOf("start", "help", "orders", "cancel"),
+            commands.map { it.jsonObject["command"]!!.jsonPrimitive.content },
+        )
+        assertEquals(
+            "Cancel a placed order by order number",
+            commands.last().jsonObject["description"]!!.jsonPrimitive.content,
+        )
+    }
+
     @Test
     fun tokenFileIsOptionalAndEnvironmentTakesPrecedence() {
         val file = Files.createTempFile("telegram-config-", ".env")

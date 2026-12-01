@@ -7,13 +7,11 @@ import dev.livin.nammaoorufood.database.DatabaseFactory
 import dev.livin.nammaoorufood.database.AuthSessionsTable
 import dev.livin.nammaoorufood.database.FoodItemsTable
 import dev.livin.nammaoorufood.database.HotelOperatingHoursTable
-import dev.livin.nammaoorufood.database.HotelTokenCountersTable
 import dev.livin.nammaoorufood.database.HotelsTable
 import dev.livin.nammaoorufood.database.MenuCategoriesTable
 import dev.livin.nammaoorufood.database.NotificationsTable
 import dev.livin.nammaoorufood.database.OrderItemsTable
 import dev.livin.nammaoorufood.database.OrdersTable
-import dev.livin.nammaoorufood.database.PickupTokensTable
 import dev.livin.nammaoorufood.database.UsersTable
 import dev.livin.nammaoorufood.maintenance.RetentionService
 import dev.livin.nammaoorufood.notification.ExposedNotificationRepository
@@ -28,7 +26,7 @@ import java.time.ZoneOffset
 import kotlin.test.*
 
 class Phase9Test {
-    private val dbUrl = "jdbc:mysql://localhost:3306/nammaoorufood_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    private val dbUrl = testDatabaseUrl()
     private val testConfig = AppConfig.fromEnv(
         System.getenv() + mapOf("APP_ENV" to "test", "DB_URL" to dbUrl),
     )
@@ -49,12 +47,12 @@ class Phase9Test {
     @Test fun exposedMappingsCoverTheExistingMigrationTables() {
         val mappedTables = listOf(
             UsersTable, AuthSessionsTable, HotelsTable, HotelOperatingHoursTable, MenuCategoriesTable,
-            FoodItemsTable, OrdersTable, OrderItemsTable, HotelTokenCountersTable, PickupTokensTable, NotificationsTable,
+            FoodItemsTable, OrdersTable, OrderItemsTable, NotificationsTable,
         )
         assertEquals(
             setOf(
                 "users", "auth_sessions", "hotels", "hotel_operating_hours", "menu_categories", "food_items",
-                "orders", "order_items", "hotel_token_counters", "pickup_tokens", "notifications",
+                "orders", "order_items", "notifications",
             ),
             mappedTables.map { it.tableName }.toSet(),
         )

@@ -16,6 +16,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.sql.DriverManager
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import kotlin.test.*
 
 class OrderStateMachineTest {
@@ -35,7 +38,7 @@ class OwnerOrderTest {
     private fun config() = AppConfig.fromEnv(
         System.getenv() + mapOf(
             "APP_ENV" to "test",
-            "DB_URL" to "jdbc:mysql://localhost:3306/nammaoorufood_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC",
+            "DB_URL" to testDatabaseUrl(),
             "LOGIN_RATE_LIMIT_PER_MINUTE" to "1000",
         ),
     )
@@ -43,10 +46,11 @@ class OwnerOrderTest {
     @BeforeTest
     fun cleanDb() {
         val c = config().database
+        dev.livin.nammaoorufood.database.DatabaseFactory.migrate(c)
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "pickup_tokens", "hotel_token_counters", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
@@ -88,14 +92,15 @@ class OwnerOrderTest {
         c.send(HttpMethod.Patch, "/orders/$id/status", token, StatusUpdateRequest(s))
 
     @Test
-    fun fullLifecycleAssignsTokenOnAcceptance() = testApplication {
+    fun fullLifecycleKeepsTheSameOrderNumber() = testApplication {
         val f = fixture()
         val o = f.place(2)
-        assertNull(o.pickupToken)
 
         val accepted = f.act(f.owner, o.id, "accept")
         assertEquals(HttpStatusCode.OK, accepted.status)
-        assertEquals(1, accepted.body<OrderDto>().pickupToken)
+        val acceptedOrder = accepted.body<OrderDto>()
+        assertEquals(OrderStatus.ACCEPTED, acceptedOrder.status)
+        assertEquals(o.id, acceptedOrder.id)
 
         for (s in listOf(OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.COMPLETED)) {
             val r = f.status(f.owner, o.id, s)
@@ -104,19 +109,21 @@ class OwnerOrderTest {
         }
         val seen = f.c.send<Unit>(HttpMethod.Get, "/orders/${o.id}", f.customer).body<OrderDto>()
         assertEquals(OrderStatus.COMPLETED, seen.status)
-        assertEquals(1, seen.pickupToken)
+        assertEquals(o.id, seen.id)
     }
 
     @Test
-    fun tokensAreSequentialPerHotelAndRejectedOrdersGetNone() = testApplication {
+    fun acceptedAndRejectedOrdersKeepTheirOrderNumbers() = testApplication {
         val f = fixture()
         val a = f.place(); val b = f.place(); val c3 = f.place()
-        assertEquals(1, f.act(f.owner, a.id, "accept").body<OrderDto>().pickupToken)
-        assertEquals(HttpStatusCode.OK, f.act(f.owner, b.id, "reject").status)
-        assertEquals(2, f.act(f.owner, c3.id, "accept").body<OrderDto>().pickupToken)
+        assertEquals(a.id, f.act(f.owner, a.id, "accept").body<OrderDto>().id)
+        val rejectedResponse = f.act(f.owner, b.id, "reject")
+        assertEquals(HttpStatusCode.OK, rejectedResponse.status)
+        assertEquals(b.id, rejectedResponse.body<OrderDto>().id)
+        assertEquals(c3.id, f.act(f.owner, c3.id, "accept").body<OrderDto>().id)
         val rejected = f.c.send<Unit>(HttpMethod.Get, "/orders/${b.id}", f.customer).body<OrderDto>()
         assertEquals(OrderStatus.REJECTED, rejected.status)
-        assertNull(rejected.pickupToken)
+        assertEquals(b.id, rejected.id)
     }
 
     @Test
@@ -147,27 +154,22 @@ class OwnerOrderTest {
     }
 
     @Test
-    fun concurrentAcceptsYieldExactlyOneAcceptanceAndToken() = testApplication {
+    fun concurrentAcceptsYieldExactlyOneAcceptance() = testApplication {
         val f = fixture()
         val o = f.place()
         val results = coroutineScope { (1..6).map { async { f.act(f.owner, o.id, "accept") } }.awaitAll() }
         assertEquals(1, results.count { it.status == HttpStatusCode.OK }, results.map { it.status }.toString())
         assertTrue(results.filter { it.status != HttpStatusCode.OK }.all { it.status == HttpStatusCode.Conflict })
-        val c = config().database
-        DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
-            val n = conn.createStatement().executeQuery("SELECT COUNT(*) FROM pickup_tokens WHERE order_id=${o.id}").use { it.next(); it.getInt(1) }
-            assertEquals(1, n)
-        }
     }
 
     @Test
-    fun concurrentAcceptsOfDifferentOrdersGetDistinctTokens() = testApplication {
+    fun concurrentAcceptsOfDifferentOrdersKeepTheirUniqueOrderNumbers() = testApplication {
         val f = fixture()
         val orders = (1..8).map { f.place() }
         val results = coroutineScope { orders.map { o -> async { f.act(f.owner, o.id, "accept") } }.awaitAll() }
         assertTrue(results.all { it.status == HttpStatusCode.OK }, results.map { it.status }.toString())
-        val tokens = results.map { it.body<OrderDto>().pickupToken }
-        assertEquals((1..8).toSet(), tokens.toSet())
+        val orderIds = results.map { it.body<OrderDto>().id }
+        assertEquals(orders.map { it.id }.toSet(), orderIds.toSet())
     }
 
     @Test
@@ -222,5 +224,55 @@ class OwnerOrderTest {
         assertEquals(1, d.completedToday)
         assertEquals(1, d.rejectedToday)
         assertEquals(HttpStatusCode.Forbidden, f.c.send<Unit>(HttpMethod.Get, "/owner/dashboard", f.customer).status)
+    }
+
+    @Test
+    fun ownerSalesReportAggregatesCompletedOrdersAndRejectsFutureDates() = testApplication {
+        val f = fixture()
+        val completed = f.place(2)
+        val rejected = f.place(3)
+        f.act(f.owner, completed.id, "accept")
+        for (status in listOf(OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.COMPLETED)) {
+            f.status(f.owner, completed.id, status)
+        }
+        f.act(f.owner, rejected.id, "reject")
+
+        val today = LocalDate.now(BUSINESS_ZONE)
+        val custom = f.c.send<Unit>(
+            HttpMethod.Get,
+            "/owner/sales-report?period=custom&from=$today&to=$today",
+            f.owner,
+        ).body<OwnerSalesReport>()
+
+        assertEquals(today.toString(), custom.from)
+        assertEquals(today.toString(), custom.to)
+        assertEquals("30.00", custom.totalSales)
+        assertEquals(1, custom.completedOrderCount)
+        assertEquals("30.00", custom.averageOrderValue)
+        assertEquals(listOf(OwnerDailySales(today.toString(), "30.00")), custom.dailySales)
+        assertEquals(1, custom.bestSellingItems.size)
+        assertEquals("Parotta", custom.bestSellingItems.single().name)
+        assertEquals(2L, custom.bestSellingItems.single().quantitySold)
+
+        val week = f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=week", f.owner)
+            .body<OwnerSalesReport>()
+        assertEquals(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString(), week.from)
+        assertEquals(today.toString(), week.to)
+        val month = f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=month", f.owner)
+            .body<OwnerSalesReport>()
+        assertEquals(today.withDayOfMonth(1).toString(), month.from)
+        assertEquals(today.toString(), month.to)
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            f.c.send<Unit>(
+                HttpMethod.Get,
+                "/owner/sales-report?period=custom&from=$today&to=${today.plusDays(1)}",
+                f.owner,
+            ).status,
+        )
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            f.c.send<Unit>(HttpMethod.Get, "/owner/sales-report?period=today", f.customer).status,
+        )
     }
 }
