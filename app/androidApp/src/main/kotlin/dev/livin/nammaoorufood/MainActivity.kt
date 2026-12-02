@@ -20,6 +20,20 @@ class MainActivity : ComponentActivity() {
     private val requestNotificationsPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    override fun onStart() {
+        super.onStart()
+        if (BuildVariant == AppVariant.OWNER) {
+            isOwnerAppInForeground = true
+        }
+    }
+
+    override fun onStop() {
+        if (BuildVariant == AppVariant.OWNER) {
+            isOwnerAppInForeground = false
+        }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -59,6 +73,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OWNER_PUSH_CHANNEL_ID = "new_orders_v2"
+
+        @Volatile
+        var isOwnerAppInForeground = false
+            private set
     }
 }
 

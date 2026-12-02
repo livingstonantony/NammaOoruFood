@@ -59,8 +59,9 @@ Use a dedicated disposable test database, never a development or production data
 ### Android hotel-owner push notifications
 
 The Android owner app registers its Firebase Cloud Messaging token with the authenticated server. On a new order, the
-server sends an FCM notification to the owner's registered Android devices; the notification opens the owner app and
-uses Android's default notification sound. Owners can change or mute the sound in the device's notification settings.
+server sends an FCM notification to the owner's registered Android devices when the app is in the background. Notifications
+are suppressed while the owner app is in the foreground. Background notifications open the owner app and use Android's
+default notification sound. Owners can change or mute the sound in the device's notification settings.
 Android 13 and newer require the owner to grant notification permission. Push delivery is optional in local/test; set
 `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT_PATH` in the root `.env`. The server loads these two Firebase
 settings from `.env` (environment variables take precedence); they are required in production. Keep the service-account
@@ -179,7 +180,7 @@ Session storage: Android Keystore, iOS Keychain, encrypted file on desktop, **me
 Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); the order number is the pickup reference for customers and hotels;
 `REJECTED`, `CANCELLED` and `COMPLETED` are terminal; payment is at pickup.
 
-Known limitations: Android hotel owners receive push notifications for newly placed orders when the server has Firebase credentials and the app has notification permission; other order status and ready-for-pickup updates are still polled every 5 s. iOS has no native push integration. Web sessions are memory-only
+Known limitations: Android hotel owners receive push notifications for newly placed orders while the app is in the background when the server has Firebase credentials and the app has notification permission; notifications are suppressed while the app is in the foreground. Other order status and ready-for-pickup updates are still polled every 5 s. iOS has no native push integration. Web sessions are memory-only
 (HttpOnly-cookie sessions with CSRF protection are not implemented), no payment integration, Swagger spec is hand-written,
 UI has only been compiled and ViewModel-tested (no Compose UI tests, not visually reviewed on devices).
 

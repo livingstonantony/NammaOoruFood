@@ -9,6 +9,8 @@ import com.google.firebase.messaging.RemoteMessage
 
 class OwnerFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        if (MainActivity.isOwnerAppInForeground) return
+
         val orderId = message.data["orderId"]
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
