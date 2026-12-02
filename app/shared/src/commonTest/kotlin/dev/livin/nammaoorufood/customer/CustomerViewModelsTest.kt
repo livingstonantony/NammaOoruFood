@@ -4,8 +4,6 @@ import dev.livin.nammaoorufood.auth.ApiResult
 import dev.livin.nammaoorufood.customer.cart.CartStore
 import dev.livin.nammaoorufood.customer.data.Load
 import dev.livin.nammaoorufood.customer.ui.*
-import dev.livin.nammaoorufood.network.NotificationDto
-import dev.livin.nammaoorufood.network.NotificationPage
 import dev.livin.nammaoorufood.network.OrderPage
 import dev.livin.nammaoorufood.network.OrderStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -148,24 +146,6 @@ class CustomerViewModelsTest {
         vm.onIntent(OrderDetailIntent.Cancel)
         assertEquals("Order can no longer be cancelled", vm.state.value.actionError)
         assertEquals(2, shop.cancelCalls)
-    }
-
-    @Test fun notificationsLoadAndDismissMarksRead() = runTest {
-        shop.notifications = ApiResult.Success(NotificationPage(listOf(NotificationDto(
-            id = 4,
-            orderId = 9,
-            type = "ORDER_READY",
-            title = "Ready",
-            message = "msg",
-            read = false,
-            createdAt = "t",
-        )), 1))
-        val vm = NotificationsViewModel(shop)
-        vm.onIntent(NotificationsIntent.Refresh)
-        assertEquals(1, vm.state.value.unread.size)
-        vm.onIntent(NotificationsIntent.Dismiss(4))
-        assertTrue(vm.state.value.unread.isEmpty())
-        assertEquals(listOf(4L), shop.read)
     }
 
     @Test fun duplicatePlaceWhileInFlightIsIgnored() = runTest {

@@ -72,19 +72,3 @@ data class OrderDto(
 
 @Serializable
 data class OrderPage(val items: List<OrderDto>, val page: Int, val pageSize: Int, val total: Int)
-
-@Serializable
-data class NotificationDto(
-    val id: Long,
-    val orderId: Long? = null,
-    val hotelName: String? = null,
-    val orderStatus: String? = null,
-    val type: String,
-    val title: String,
-    val message: String,
-    val read: Boolean,
-    val createdAt: String,
-)
-
-@Serializable
-data class NotificationPage(val items: List<NotificationDto>, val unreadCount: Int)

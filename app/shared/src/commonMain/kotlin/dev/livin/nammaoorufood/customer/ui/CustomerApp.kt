@@ -7,19 +7,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.livin.nammaoorufood.auth.SessionManager
-import dev.livin.nammaoorufood.network.NotificationDto
 import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.ui.ThemeModePicker
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.time.Duration.Companion.milliseconds
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -37,7 +32,6 @@ sealed interface Route {
     data class Menu(val hotelId: Long) : Route
     data object Cart : Route
     data class OrderDetail(val orderId: Long) : Route
-    data object Notifications : Route
 }
 
 class CustomerNavigator {
@@ -62,16 +56,6 @@ class CustomerNavigator {
 fun CustomerApp(user: UserDto, session: SessionManager) {
     val nav = remember { CustomerNavigator() }
     val top = nav.top
-    val notifications: NotificationsViewModel = koinViewModel(key = "${user.id}-notifications")
-    val notifState by notifications.state.collectAsStateWithLifecycle()
-    val unreadCount = notifState.unreadCount
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            notifications.onIntent(NotificationsIntent.Refresh)
-            delay(POLL_MILLIS.milliseconds)
-        }
-    }
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -130,17 +114,9 @@ fun CustomerApp(user: UserDto, session: SessionManager) {
                     onBack = nav::pop,
                 )
 
-                Route.Notifications -> NotificationsScreen(
-                    vm = notifications,
-                    onBack = nav::pop,
-                    onOpenOrder = { nav.push(Route.OrderDetail(it)) },
-                )
-
                 null -> when (nav.tab) {
                     Tab.Home -> HotelListScreen(
                         vm = koinViewModel(key = "${user.id}-hotels"),
-                        unreadCount = unreadCount,
-                        onOpenNotifications = { nav.push(Route.Notifications) },
                         onOpenHotel = { nav.push(Route.Menu(it.id)) },
                     )
 

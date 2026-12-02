@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Restaurant
 
 /** Status is conveyed by a text label and Google Material Icon. */
@@ -92,30 +91,6 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
 @Composable
 fun EmptyState(message: String) =
     Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Text(message, style = MaterialTheme.typography.bodyLarge) }
-
-@Composable
-fun NotificationIconButton(
-    unreadCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    IconButton(onClick = onClick, modifier = modifier) {
-        BadgedBox(
-            badge = {
-                if (unreadCount > 0) {
-                    Badge {
-                        Text(
-                            text = if (unreadCount > 9) "9+" else "$unreadCount",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-        ) {
-            Icon(Icons.Default.Notifications, contentDescription = "Notifications")
-        }
-    }
-}
 
 @Composable
 fun ScreenTitle(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier.fillMaxWidth()) {

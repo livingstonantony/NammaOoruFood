@@ -94,6 +94,5 @@ fun appModule(platform: PlatformServices) = module {
     viewModel { (hotelId: Long) -> MenuViewModel(hotelId, get(), get(), get()) }
     viewModel { CartViewModel(get(), get()) }
     viewModel { OrdersViewModel(get(), get()) }
-    viewModel { NotificationsViewModel(get(), get()) }
     viewModel { (orderId: Long) -> OrderDetailViewModel(orderId, get(), get()) }
 }

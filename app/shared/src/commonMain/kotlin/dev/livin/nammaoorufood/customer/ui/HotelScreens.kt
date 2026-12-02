@@ -26,8 +26,6 @@ import androidx.compose.material.icons.filled.Refresh
 @Composable
 fun HotelListScreen(
     vm: HotelListViewModel,
-    unreadCount: Int,
-    onOpenNotifications: () -> Unit,
     onOpenHotel: (HotelDto) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -38,10 +36,6 @@ fun HotelListScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ScreenTitle("Hotels near you", modifier = Modifier.weight(1f))
-            NotificationIconButton(
-                unreadCount = unreadCount,
-                onClick = onOpenNotifications,
-            )
             IconButton(
                 onClick = { vm.onIntent(HotelListIntent.Refresh) },
                 modifier = Modifier.padding(end = 8.dp),

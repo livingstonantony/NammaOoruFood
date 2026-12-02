@@ -37,10 +37,6 @@ class FakeShop : ShopRepository {
     override suspend fun activeOrders() = active
     override suspend fun orderHistory() = history
     var cancel: ApiResult<OrderDto> = ApiResult.Success(anOrder(1, OrderStatus.CANCELLED))
-    var notifications: ApiResult<NotificationPage> = ApiResult.Success(NotificationPage(emptyList(), 0))
-    val read = mutableListOf<Long>()
     var cancelCalls = 0
     override suspend fun cancelOrder(id: Long): ApiResult<OrderDto> { cancelCalls++; return cancel }
-    override suspend fun unreadNotifications() = notifications
-    override suspend fun markNotificationRead(id: Long): ApiResult<Unit> { read += id; return ApiResult.Success(Unit) }
 }
