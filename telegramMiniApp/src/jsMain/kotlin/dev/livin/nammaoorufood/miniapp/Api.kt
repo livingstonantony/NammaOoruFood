@@ -2,12 +2,14 @@ package dev.livin.nammaoorufood.miniapp
 
 import kotlinx.browser.window
 import kotlinx.coroutines.await
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.js.Promise
+import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable data class User(val id: Long, val displayName: String, val role: String)
 @Serializable data class Session(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long, val user: User)
@@ -132,11 +134,17 @@ class CustomerApi(private val base: String, private var session: Session) : Cust
             options.cache = "no-store"
             val controller = js("new AbortController()")
             options.signal = controller.signal
-            val timeout = window.setTimeout({ controller.abort() }, 20_000)
+            val timeout = window.setTimeout({ controller.abort() }, 10_000)
             try {
                 val response = (window.asDynamic().fetch(url, options) as Promise<dynamic>).await()
                 val text = (response.text() as Promise<String>).await()
                 return Response(response.status as Int, text)
+            } catch (e: dynamic) {
+                val isAbort = e?.name == "AbortError"
+                if (isAbort) {
+                    throw ApiException(0, "Connection timed out connecting to server. Please try again.")
+                }
+                throw ApiException(0, "Could not reach the server ($url). Please check your connection or server URL.")
             } finally {
                 window.clearTimeout(timeout)
             }
@@ -163,7 +171,17 @@ fun readPendingOrder(customerId: Long): PendingOrder? {
 
 fun clearPendingOrder() = window.sessionStorage.removeItem(PENDING_ORDER_KEY)
 
-fun telegramInitData(): String = (window.asDynamic().Telegram?.WebApp?.initData as? String).orEmpty()
+suspend fun telegramInitData(): String {
+    var data = (window.asDynamic().Telegram?.WebApp?.initData as? String).orEmpty()
+    var attempts = 0
+    while (data.isBlank() && attempts < 10) {
+        val webApp = window.asDynamic().Telegram?.WebApp ?: break
+        delay(100.milliseconds)
+        data = (webApp.initData as? String).orEmpty()
+        attempts++
+    }
+    return data
+}
 
 fun prepareTelegram() {
     val webApp = window.asDynamic().Telegram?.WebApp
