@@ -191,7 +191,7 @@ object NotificationsTable : Table("notifications") {
     val orderId = long("order_id").references(OrdersTable.id, onDelete = ReferenceOption.CASCADE, fkName = "fk_notif_order")
     val type = customEnumeration(
         "type",
-        "ENUM('ORDER_ACCEPTED','ORDER_REJECTED','ORDER_PREPARING','ORDER_READY')",
+        "ENUM('ORDER_ACCEPTED','ORDER_REJECTED','ORDER_PREPARING','ORDER_READY','ORDER_COMPLETED')",
         { NotificationType.valueOf(it as String) },
         { it.name },
     )
@@ -219,5 +219,19 @@ object OwnerPushTokensTable : Table("owner_push_tokens") {
 
     init {
         index("idx_owner_push_tokens_owner", false, ownerId)
+    }
+}
+
+object CustomerPushTokensTable : Table("customer_push_tokens") {
+    val tokenHash = varchar("token_hash", 64)
+    val customerId = long("customer_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE, fkName = "fk_customer_push_tokens_customer")
+    val token = text("token")
+    val createdAt = utcDateTime("created_at")
+    val updatedAt = utcDateTime("updated_at")
+
+    override val primaryKey = PrimaryKey(tokenHash)
+
+    init {
+        index("idx_customer_push_tokens_customer", false, customerId)
     }
 }

@@ -762,6 +762,41 @@ paths:
           description: Authentication required
         '403':
           description: Hotel-owner account required
+  /customer/push-tokens:
+    post:
+      tags: [Auth]
+      summary: Register a customer device for order-status push notifications
+      description: Registers or refreshes the authenticated customer's Android FCM token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerPushTokenRequest'
+      responses:
+        '204':
+          description: Push token registered
+        '401':
+          description: Authentication required
+        '403':
+          description: Customer account required
+    delete:
+      tags: [Auth]
+      summary: Remove a customer device from order-status push notifications
+      description: Removes the authenticated customer's FCM token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerPushTokenRequest'
+      responses:
+        '204':
+          description: Push token removed
+        '401':
+          description: Authentication required
+        '403':
+          description: Customer account required
   /owner/dashboard:
     get:
       tags: [Owner]
@@ -1623,6 +1658,12 @@ components:
       properties:
         token:
           type: string
+    CustomerPushTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
           maxLength: 4096
     OwnerDashboard:
       type: object
@@ -1704,7 +1745,7 @@ components:
           example: "750.00"
     NotificationType:
       type: string
-      enum: [ORDER_ACCEPTED, ORDER_REJECTED, ORDER_PREPARING, ORDER_READY]
+      enum: [ORDER_ACCEPTED, ORDER_REJECTED, ORDER_PREPARING, ORDER_READY, ORDER_COMPLETED]
       example: "ORDER_READY"
     NotificationDto:
       type: object

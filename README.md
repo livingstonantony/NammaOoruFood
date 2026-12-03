@@ -69,11 +69,24 @@ JSON under the ignored root `secrets/` directory, for example `secrets/firebase-
 The owner `google-services.json` belongs in the Android owner flavor source directory and contains client configuration,
 not the server service-account credentials.
 
+### Android customer order-status push notifications
+
+The Android customer app registers its FCM device token with the authenticated server. Customers receive an
+alert whenever the hotel accepts, rejects, starts preparing, marks an order ready for pickup, or completes it. Alerts
+are shown while the app is open and by the operating system when it is backgrounded or not running. Android does not
+deliver FCM notifications to force-stopped apps until they are launched again. The customer app needs notification
+permission on Android 13+.
+
+The customer `google-services.json` belongs in `app/androidApp/src/customer/` and must use the same Firebase project as
+the server service account. The JSON is client configuration; the service-account JSON stays server-only in the ignored
+`secrets/` directory.
+
 ### Telegram customer bot
 
 1. Put `TELEGRAM_BOT_TOKEN` in the ignored repository-root `.env` or in the server process environment.
    `./gradlew :server:run` reads this key from the root `.env` when it is absent from the environment; an
-   environment value takes precedence. Firebase settings are also loaded from `.env` for owner push notifications.
+   environment value takes precedence. Firebase settings are also loaded from `.env` for Android owner and customer push
+   notifications.
    Other `.env` keys are **not** automatically loaded by Gradle: supply `APP_ENV`, database and ImageKit settings as
    environment variables as described above, or use Docker's `--env-file`.
    Never put the bot token in the Mini App, logs, or source control. Use separate bots and databases for test and production.
@@ -180,7 +193,7 @@ Session storage: Android Keystore, iOS Keychain, encrypted file on desktop, **me
 Business rules: customers may cancel only while an order is `PLACED` (`POST /orders/{id}/cancel`); the order number is the pickup reference for customers and hotels;
 `REJECTED`, `CANCELLED` and `COMPLETED` are terminal; payment is at pickup.
 
-Known limitations: Android hotel owners receive push notifications for newly placed orders while the app is in the background when the server has Firebase credentials and the app has notification permission; notifications are suppressed while the app is in the foreground. Other order status and ready-for-pickup updates are still polled every 5 s. iOS has no native push integration. Web sessions are memory-only
+Known limitations: Android hotel owners receive push notifications for newly placed orders while the app is in the background when the server has Firebase credentials and the app has notification permission; notifications are suppressed while the app is in the foreground. Android customer order-status push notifications require Firebase credentials, customer Firebase configuration, and notification permission. iOS has no native push integration. Other order status and ready-for-pickup updates are still polled every 5 s. Web sessions are memory-only
 (HttpOnly-cookie sessions with CSRF protection are not implemented), no payment integration, Swagger spec is hand-written,
 UI has only been compiled and ViewModel-tested (no Compose UI tests, not visually reviewed on devices).
 

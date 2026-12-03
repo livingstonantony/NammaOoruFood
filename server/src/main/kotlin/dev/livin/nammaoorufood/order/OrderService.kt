@@ -8,6 +8,7 @@ import dev.livin.nammaoorufood.hotel.HotelRepository
 import dev.livin.nammaoorufood.hotel.OperatingHours
 import dev.livin.nammaoorufood.notification.NotificationRepository
 import dev.livin.nammaoorufood.notification.NotificationType
+import dev.livin.nammaoorufood.push.CustomerPushNotificationService
 import dev.livin.nammaoorufood.push.OwnerPushNotificationService
 import dev.livin.nammaoorufood.plugins.ConflictException
 import dev.livin.nammaoorufood.plugins.ForbiddenException
@@ -35,8 +36,15 @@ class OrderService(
     private val notifications: NotificationRepository,
     private val clock: Clock = Clock.systemUTC(),
     private val pushNotifications: OwnerPushNotificationService? = null,
+    private val customerPushNotifications: CustomerPushNotificationService? = null,
 ) {
     private data class PlacedOrder(val order: OrderDto, val ownerId: Long, val created: Boolean)
+    private data class StatusTransition(
+        val order: OrderDto,
+        val customerId: Long,
+        val status: OrderStatus,
+        val hotelName: String,
+    )
 
     fun place(p: UserPrincipal, req: PlaceOrderRequest, idempotencyKey: String?): Pair<OrderDto, Boolean> {
         if (p.role != Role.CUSTOMER) throw ForbiddenException()
@@ -157,7 +165,7 @@ class OrderService(
     // The order row is locked for the whole transition, so a duplicate accept sees ACCEPTED and fails.
     private fun transition(p: UserPrincipal, orderId: Long, target: OrderStatus): OrderDto {
         if (p.role != Role.HOTEL_OWNER) throw ForbiddenException()
-        return db.transaction { conn ->
+        val transition = db.transaction { conn ->
             val order = orders.findByIdForUpdate(conn, orderId) ?: throw NotFoundException("Order not found")
             if (hotels.findById(conn, order.hotelId)?.ownerId != p.userId) throw NotFoundException("Order not found")
             if (!OrderStateMachine.canTransition(order.status, target)) {
@@ -169,8 +177,15 @@ class OrderService(
             TelegramOutbox.orderChanged(conn, updated)
             val dto = updated.toDto()
             ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
-            dto
+            StatusTransition(dto, updated.customerId, updated.status, updated.hotelName)
         }
+        customerPushNotifications?.notifyStatusUpdate(
+            transition.customerId,
+            transition.order.id,
+            transition.status,
+            transition.hotelName,
+        )
+        return transition.order
     }
 
     // Written in the same transaction as the status change, so a notification exists iff the status was persisted.
@@ -180,6 +195,7 @@ class OrderService(
             OrderStatus.REJECTED -> Triple(NotificationType.ORDER_REJECTED, "Order rejected", "${o.hotelName} could not accept your order.")
             OrderStatus.PREPARING -> Triple(NotificationType.ORDER_PREPARING, "Preparing your food", "${o.hotelName} is preparing your order.")
             OrderStatus.READY_FOR_PICKUP -> Triple(NotificationType.ORDER_READY, "Order ready for pickup", "Your order is ready at ${o.hotelName}. Show order #${o.id} at the counter.")
+            OrderStatus.COMPLETED -> Triple(NotificationType.ORDER_COMPLETED, "Order completed", "Order #${o.id} has been picked up. Thank you!")
             else -> return
         }
         notifications.insert(conn, o.customerId, o.id, type, title, message)

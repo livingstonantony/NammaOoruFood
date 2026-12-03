@@ -6,14 +6,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.livin.nammaoorufood.auth.SessionManager
+import dev.livin.nammaoorufood.auth.ApiResult
+import dev.livin.nammaoorufood.customer.data.CustomerPushRepository
+import dev.livin.nammaoorufood.di.PlatformServices
 import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.ui.ThemeModePicker
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
 import androidx.compose.material.icons.Icons
@@ -53,9 +62,51 @@ class CustomerNavigator {
 }
 
 @Composable
-fun CustomerApp(user: UserDto, session: SessionManager) {
+fun CustomerApp(user: UserDto, session: SessionManager, platform: PlatformServices) {
     val nav = remember { CustomerNavigator() }
     val top = nav.top
+    val pushRepository: CustomerPushRepository = koinInject()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var pushSetupMessage by remember(user.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(user.id, lifecycleOwner, platform) {
+        if (!platform.supportsPushNotifications) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var registeredToken: String? = null
+            while (true) {
+                var retryDelayMillis = 30_000L
+                if (!platform.notificationsAllowed) {
+                    pushSetupMessage = "Enable notifications for Namma Ooru Food to receive order updates."
+                } else {
+                    try {
+                        val token = platform.currentPushToken()
+                        if (!token.isNullOrBlank() && token != registeredToken) {
+                            when (val result = pushRepository.registerPushToken(token)) {
+                                is ApiResult.Success -> {
+                                    registeredToken = token
+                                    pushSetupMessage = null
+                                }
+                                is ApiResult.Rejected -> pushSetupMessage = "Could not register for notifications: ${result.message}"
+                                is ApiResult.NetworkError -> pushSetupMessage = "Could not register for notifications. Check your connection."
+                            }
+                        } else if (token.isNullOrBlank()) {
+                            retryDelayMillis = 2_000L
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        pushSetupMessage = "Could not register for notifications. Check your connection."
+                    }
+                }
+                delay(retryDelayMillis)
+            }
+        }
+    }
+
+    LaunchedEffect(pushSetupMessage) {
+        pushSetupMessage?.let { snackbarHostState.showSnackbar(it) }
+    }
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -66,6 +117,7 @@ fun CustomerApp(user: UserDto, session: SessionManager) {
     )
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (top == null) {
                 NavigationBar {

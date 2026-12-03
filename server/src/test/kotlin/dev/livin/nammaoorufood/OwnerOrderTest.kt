@@ -51,7 +51,7 @@ class OwnerOrderTest {
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("telegram_outbox", "telegram_identities", "owner_push_tokens", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "owner_push_tokens", "customer_push_tokens", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }

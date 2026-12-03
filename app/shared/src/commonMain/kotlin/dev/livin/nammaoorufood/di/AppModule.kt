@@ -5,12 +5,15 @@ import dev.livin.nammaoorufood.auth.KtorAuthApi
 import dev.livin.nammaoorufood.auth.SessionManager
 import dev.livin.nammaoorufood.network.createAuthenticatedClient
 import dev.livin.nammaoorufood.network.createPublicClient
+import dev.livin.nammaoorufood.network.CustomerPushTokenRequest
 import dev.livin.nammaoorufood.network.OwnerPushTokenRequest
 import dev.livin.nammaoorufood.network.Role
 import dev.livin.nammaoorufood.network.UserDto
 import dev.livin.nammaoorufood.network.LiveEventBus
 import dev.livin.nammaoorufood.customer.cart.CartStore
 import dev.livin.nammaoorufood.customer.data.KtorShopRepository
+import dev.livin.nammaoorufood.customer.data.KtorCustomerPushRepository
+import dev.livin.nammaoorufood.customer.data.CustomerPushRepository
 import dev.livin.nammaoorufood.customer.data.ShopRepository
 import dev.livin.nammaoorufood.customer.ui.*
 import dev.livin.nammaoorufood.ui.login.LoginViewModel
@@ -49,13 +52,22 @@ fun appModule(platform: PlatformServices) = module {
             platform.sessionStore,
             onSessionCleared = { cart.clear() },
             beforeSessionCleared = { user, accessToken ->
-                if (user?.role == Role.HOTEL_OWNER && accessToken != null) {
+                val role = user?.role
+                if ((role == Role.HOTEL_OWNER || role == Role.CUSTOMER) && accessToken != null) {
                     val token = platform.currentPushToken()
                     if (!token.isNullOrBlank()) {
-                        val response = cleanupClient.delete("owner/push-tokens") {
-                            bearerAuth(accessToken)
-                            contentType(ContentType.Application.Json)
-                            setBody(OwnerPushTokenRequest(token))
+                        val response = if (role == Role.HOTEL_OWNER) {
+                            cleanupClient.delete("owner/push-tokens") {
+                                bearerAuth(accessToken)
+                                contentType(ContentType.Application.Json)
+                                setBody(OwnerPushTokenRequest(token))
+                            }
+                        } else {
+                            cleanupClient.delete("customer/push-tokens") {
+                                bearerAuth(accessToken)
+                                contentType(ContentType.Application.Json)
+                                setBody(CustomerPushTokenRequest(token))
+                            }
                         }
                         if (!response.status.isSuccess()) {
                             error("Push token removal request failed with status ${response.status.value}")
@@ -71,6 +83,7 @@ fun appModule(platform: PlatformServices) = module {
     single { LiveEventBus(get(AuthenticatedClient), platform.baseUrl) }
 
     single<ShopRepository> { KtorShopRepository(get(AuthenticatedClient)) }
+    single<CustomerPushRepository> { KtorCustomerPushRepository(get(AuthenticatedClient)) }
     single<AdminRepository> { KtorAdminRepository(get(AuthenticatedClient)) }
     viewModel { AdminOverviewViewModel(get(), get()) }
     viewModel { AdminHotelsViewModel(get(), get()) }

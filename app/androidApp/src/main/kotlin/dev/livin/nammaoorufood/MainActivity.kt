@@ -39,12 +39,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (BuildVariant == AppVariant.OWNER) {
             createNewOrdersChannel()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                requestNotificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        } else {
+            createCustomerOrderUpdatesChannel()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
         setContent {
@@ -71,8 +73,28 @@ class MainActivity : ComponentActivity() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
+    private fun createCustomerOrderUpdatesChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            CUSTOMER_ORDER_UPDATES_CHANNEL_ID,
+            "Order updates",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Updates when the hotel changes your order status"
+            setSound(
+                Settings.System.DEFAULT_NOTIFICATION_URI,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
     companion object {
         const val OWNER_PUSH_CHANNEL_ID = "new_orders_v2"
+        const val CUSTOMER_ORDER_UPDATES_CHANNEL_ID = "customer_order_updates"
 
         @Volatile
         var isOwnerAppInForeground = false

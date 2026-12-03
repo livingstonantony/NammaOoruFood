@@ -33,7 +33,7 @@ import java.time.ZoneOffset
 @Serializable
 data class OwnerPushTokenRequest(val token: String)
 
-private fun tokenHash(token: String): String =
+internal fun pushTokenHash(token: String): String =
     MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 
 interface OwnerPushTokenRepository {
@@ -45,7 +45,7 @@ interface OwnerPushTokenRepository {
 class ExposedOwnerPushTokenRepository : OwnerPushTokenRepository {
     override fun register(conn: Connection, ownerId: Long, token: String) {
         val now = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)
-        val hash = tokenHash(token)
+        val hash = pushTokenHash(token)
         OwnerPushTokensTable.upsert {
             it[OwnerPushTokensTable.tokenHash] = hash
             it[OwnerPushTokensTable.ownerId] = ownerId
@@ -61,7 +61,7 @@ class ExposedOwnerPushTokenRepository : OwnerPushTokenRepository {
             .map { it[OwnerPushTokensTable.token] }
 
     override fun remove(conn: Connection, ownerId: Long, tokens: Collection<String>) {
-        val hashes = tokens.map(::tokenHash)
+        val hashes = tokens.map(::pushTokenHash)
         if (hashes.isEmpty()) return
         OwnerPushTokensTable.deleteWhere {
             (OwnerPushTokensTable.ownerId eq ownerId) and (OwnerPushTokensTable.tokenHash inList hashes)

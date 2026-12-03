@@ -48,6 +48,7 @@ private class AndroidPlatformServices(context: Context) : PlatformServices {
     override val themePreferenceStore: ThemePreferenceStore = DataStoreThemePreferenceStore(preferenceDataStore)
     override val engine: HttpClientEngine = OkHttp.create()
     override val supportsDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    override val supportsPushNotifications: Boolean = true
     override val notificationsAllowed: Boolean
         get() = NotificationManagerCompat.from(appContext).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

@@ -12,6 +12,7 @@ interface PlatformServices {
     val engine: HttpClientEngine
     val baseUrl: String
     val supportsDynamicColor: Boolean get() = false
+    val supportsPushNotifications: Boolean get() = false
     val notificationsAllowed: Boolean get() = true
 
     suspend fun currentPushToken(): String? = null

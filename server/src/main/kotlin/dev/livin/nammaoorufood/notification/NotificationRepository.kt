@@ -20,7 +20,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-enum class NotificationType { ORDER_ACCEPTED, ORDER_REJECTED, ORDER_PREPARING, ORDER_READY }
+enum class NotificationType { ORDER_ACCEPTED, ORDER_REJECTED, ORDER_PREPARING, ORDER_READY, ORDER_COMPLETED }
 
 @Serializable
 data class NotificationDto(

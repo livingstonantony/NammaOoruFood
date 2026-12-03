@@ -6,6 +6,7 @@ import dev.livin.nammaoorufood.config.AppConfig
 import dev.livin.nammaoorufood.hotel.*
 import dev.livin.nammaoorufood.notification.*
 import dev.livin.nammaoorufood.order.*
+import dev.livin.nammaoorufood.push.CustomerPushTokenRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.*
@@ -32,7 +33,7 @@ class NotificationTest {
         DriverManager.getConnection(c.url, c.user, c.password).use { conn ->
             conn.createStatement().use { st ->
                 st.execute("SET FOREIGN_KEY_CHECKS = 0")
-                listOf("telegram_outbox", "telegram_identities", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
+                listOf("telegram_outbox", "telegram_identities", "customer_push_tokens", "notifications", "auth_sessions", "hotel_operating_hours", "menu_categories", "order_items", "orders", "food_items", "hotels", "users")
                     .forEach { st.execute("TRUNCATE TABLE $it") }
                 st.execute("SET FOREIGN_KEY_CHECKS = 1")
             }
@@ -89,6 +90,20 @@ class NotificationTest {
         assertEquals(2, f.c.send<Unit>(HttpMethod.Get, "/notifications?unread=true", f.customer).body<NotificationPage>().unreadCount)
         assertEquals(HttpStatusCode.NoContent, f.c.send<Unit>(HttpMethod.Post, "/notifications/read-all", f.customer).status)
         assertEquals(0, f.c.send<Unit>(HttpMethod.Get, "/notifications?unread=true", f.customer).body<NotificationPage>().items.size)
+
+        f.c.send(HttpMethod.Patch, "/orders/${o.id}/status", f.owner, StatusUpdateRequest(OrderStatus.COMPLETED))
+        val completed = f.c.send<Unit>(HttpMethod.Get, "/notifications", f.customer).body<NotificationPage>().items.single()
+        assertEquals(NotificationType.ORDER_COMPLETED, completed.type)
+    }
+
+    @Test
+    fun customerPushTokensRequireCustomerRole() = testApplication {
+        val f = fixture()
+        val token = CustomerPushTokenRequest("customer-fcm-token")
+        assertEquals(HttpStatusCode.NoContent, f.c.send(HttpMethod.Post, "/customer/push-tokens", f.customer, token).status)
+        assertEquals(HttpStatusCode.Forbidden, f.c.send(HttpMethod.Post, "/customer/push-tokens", f.owner, token).status)
+        assertEquals(HttpStatusCode.NoContent, f.c.send(HttpMethod.Delete, "/customer/push-tokens", f.customer, token).status)
+        assertEquals(HttpStatusCode.Forbidden, f.c.send(HttpMethod.Delete, "/customer/push-tokens", f.owner, token).status)
     }
 
     @Test

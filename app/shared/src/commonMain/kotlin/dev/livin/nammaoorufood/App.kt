@@ -101,7 +101,7 @@ private fun AuthenticatedContent(
     CompositionLocalProvider(LocalViewModelStoreOwner provides sessionOwner) {
         if (user.role != variant.role) WrongAppScreen(variant, user.role, session)
         else when (user.role) {
-            Role.CUSTOMER -> CustomerApp(user, session)
+            Role.CUSTOMER -> CustomerApp(user, session, platform)
             Role.HOTEL_OWNER -> OwnerApp(user, session, platform)
             Role.ADMIN -> AdminApp(user, session)
         }

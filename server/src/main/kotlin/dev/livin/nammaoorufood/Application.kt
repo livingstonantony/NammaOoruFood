@@ -44,9 +44,14 @@ import dev.livin.nammaoorufood.telegram.TelegramBot
 import dev.livin.nammaoorufood.telegram.TelegramHttpTransport
 import dev.livin.nammaoorufood.telegram.TelegramApiException
 import dev.livin.nammaoorufood.push.ExposedOwnerPushTokenRepository
+import dev.livin.nammaoorufood.push.CustomerPushNotificationService
+import dev.livin.nammaoorufood.push.CustomerPushTokenService
+import dev.livin.nammaoorufood.push.ExposedCustomerPushTokenRepository
+import dev.livin.nammaoorufood.push.FirebaseCustomerOrderPushSender
 import dev.livin.nammaoorufood.push.FirebaseOwnerOrderPushSender
 import dev.livin.nammaoorufood.push.OwnerPushNotificationService
 import dev.livin.nammaoorufood.push.OwnerPushTokenService
+import dev.livin.nammaoorufood.push.customerPushRoutes
 import dev.livin.nammaoorufood.push.initializeFirebaseMessaging
 import dev.livin.nammaoorufood.push.ownerPushRoutes
 import kotlinx.coroutines.CancellationException
@@ -96,11 +101,22 @@ fun Application.module(
     val orderRepository = ExposedOrderRepository()
     val ownerPushTokenRepository = ExposedOwnerPushTokenRepository()
     val ownerPushTokenService = OwnerPushTokenService(db, ownerPushTokenRepository)
-    val pushNotificationService = initializeFirebaseMessaging(config)?.let { messaging ->
+    val customerPushTokenRepository = ExposedCustomerPushTokenRepository()
+    val customerPushTokenService = CustomerPushTokenService(db, customerPushTokenRepository)
+    val firebaseMessaging = initializeFirebaseMessaging(config)
+    val pushNotificationService = firebaseMessaging?.let { messaging ->
         OwnerPushNotificationService(
             db,
             ownerPushTokenRepository,
             FirebaseOwnerOrderPushSender(messaging),
+            log,
+        )
+    }
+    val customerPushNotificationService = firebaseMessaging?.let { messaging ->
+        CustomerPushNotificationService(
+            db,
+            customerPushTokenRepository,
+            FirebaseCustomerOrderPushSender(messaging, log),
             log,
         )
     }
@@ -110,6 +126,7 @@ fun Application.module(
         hotelRepository,
         notificationRepository,
         pushNotifications = pushNotificationService,
+        customerPushNotifications = customerPushNotificationService,
     )
     val adminService = AdminService(db, ExposedAdminRepository(), orderRepository, sessionRepository, users, hasher)
     val notificationService = NotificationService(db, notificationRepository)
@@ -185,6 +202,7 @@ fun Application.module(
         orderRoutes(orderService)
         notificationRoutes(notificationService)
         ownerPushRoutes(ownerPushTokenService)
+        customerPushRoutes(customerPushTokenService)
         adminRoutes(adminService)
         // API docs are not exposed in production unless explicitly enabled.
         if (!config.isProduction || System.getenv("ENABLE_API_DOCS") == "true") {
