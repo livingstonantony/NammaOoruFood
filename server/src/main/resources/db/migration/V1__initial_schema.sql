@@ -2,8 +2,8 @@
 
 CREATE TABLE users (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY,
-    username      VARCHAR(50)  NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    username      VARCHAR(50)  NULL,
+    password_hash VARCHAR(255) NULL,
     role          ENUM('CUSTOMER', 'HOTEL_OWNER', 'ADMIN') NOT NULL,
     display_name  VARCHAR(100) NOT NULL,
     phone         VARCHAR(20)  NULL,
@@ -11,6 +11,16 @@ CREATE TABLE users (
     created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     CONSTRAINT uq_users_username UNIQUE (username)
+);
+
+CREATE TABLE telegram_identities (
+    telegram_user_id BIGINT NOT NULL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    telegram_username VARCHAR(255) NULL,
+    private_chat_id BIGINT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT uq_telegram_user UNIQUE (user_id),
+    CONSTRAINT fk_telegram_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
 CREATE TABLE auth_sessions (
@@ -112,33 +122,11 @@ CREATE TABLE order_items (
     INDEX idx_items_order (order_id)
 );
 
--- Token numbering (default assumption): sequential per hotel per business day.
-CREATE TABLE hotel_token_counters (
-    hotel_id   BIGINT NOT NULL,
-    token_date DATE   NOT NULL,
-    last_token INT    NOT NULL DEFAULT 0,
-    PRIMARY KEY (hotel_id, token_date),
-    CONSTRAINT fk_counters_hotel FOREIGN KEY (hotel_id) REFERENCES hotels (id) ON DELETE CASCADE
-);
-
-CREATE TABLE pickup_tokens (
-    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
-    order_id     BIGINT      NOT NULL,
-    hotel_id     BIGINT      NOT NULL,
-    token_date   DATE        NOT NULL,
-    token_number INT         NOT NULL,
-    created_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT uq_tokens_order UNIQUE (order_id),
-    CONSTRAINT uq_tokens_hotel_day_number UNIQUE (hotel_id, token_date, token_number),
-    CONSTRAINT fk_tokens_order FOREIGN KEY (order_id) REFERENCES orders (id),
-    CONSTRAINT fk_tokens_hotel FOREIGN KEY (hotel_id) REFERENCES hotels (id)
-);
-
 CREATE TABLE notifications (
     id         BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id    BIGINT       NOT NULL,
     order_id   BIGINT       NOT NULL,
-    type       ENUM('ORDER_ACCEPTED', 'ORDER_REJECTED', 'ORDER_PREPARING', 'ORDER_READY') NOT NULL,
+    type       ENUM('ORDER_ACCEPTED', 'ORDER_REJECTED', 'ORDER_PREPARING', 'ORDER_READY', 'ORDER_COMPLETED') NOT NULL,
     title      VARCHAR(120) NOT NULL,
     message    VARCHAR(255) NOT NULL,
     read_at    DATETIME(3)  NULL,
@@ -147,4 +135,57 @@ CREATE TABLE notifications (
     CONSTRAINT fk_notif_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
     CONSTRAINT uq_notif_order_type UNIQUE (order_id, type),
     INDEX idx_notif_user (user_id, read_at, created_at)
+);
+
+CREATE TABLE telegram_bot_state (
+    id TINYINT PRIMARY KEY,
+    next_offset BIGINT NULL,
+    last_update_at DATETIME(3) NULL
+);
+INSERT INTO telegram_bot_state (id) VALUES (1);
+
+CREATE TABLE telegram_outbox (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    order_id BIGINT NULL,
+    order_status VARCHAR(32) NULL,
+    update_id BIGINT NULL,
+    message TEXT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    lease_until DATETIME(3) NULL,
+    lease_token VARCHAR(36) NULL,
+    sent_at DATETIME(3) NULL,
+    failed_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    open_mini_app BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT fk_telegram_outbox_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_telegram_outbox_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+    CONSTRAINT uq_telegram_outbox_order_status UNIQUE (order_id, order_status),
+    CONSTRAINT uq_telegram_outbox_update UNIQUE (update_id),
+    INDEX idx_telegram_outbox_pending (sent_at, failed_at, next_attempt_at, lease_until)
+);
+
+CREATE TABLE owner_push_tokens (
+    token_hash CHAR(64) NOT NULL,
+    owner_id BIGINT NOT NULL,
+    token TEXT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (token_hash),
+    INDEX idx_owner_push_tokens_owner (owner_id),
+    CONSTRAINT fk_owner_push_tokens_owner
+        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE customer_push_tokens (
+    token_hash CHAR(64) NOT NULL,
+    customer_id BIGINT NOT NULL,
+    token TEXT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (token_hash),
+    INDEX idx_customer_push_tokens_customer (customer_id),
+    CONSTRAINT fk_customer_push_tokens_customer
+        FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE
 );

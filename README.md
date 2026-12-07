@@ -27,8 +27,10 @@ Use a dedicated disposable test database, never a development or production data
 
 * `APP_ENV` is **required**. Set `DB_USER` and `DB_PASSWORD` in every environment; there are no database credential defaults. Only `local` and `test` enable development defaults (JWT secret, seeded accounts
   `admin`/`owner`/`customer`); any other value is treated as production and requires every variable in `.env.example`.
-* Startup validates/applies Flyway migrations before creating the HikariCP pool. Flyway remains the only schema manager;
+* Startup validates/applies the single Flyway schema migration before creating the HikariCP pool. Flyway remains the only schema manager;
   Exposed maps the existing tables and manages transactions. Existing non-user repositories retain their SQL inside those transactions.
+  Tables with both `created_at` and `updated_at` columns use `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`
+  for `created_at` and `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)` for `updated_at`.
 * ImageKit configuration is required at startup: set `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, and
   `IMAGEKIT_URL_ENDPOINT` in the server environment (see `.env.example`). Keep the private key on the server only.
   `GET /api/imagekit/upload-auth` requires a hotel-owner access token and returns temporary upload credentials.
@@ -162,8 +164,9 @@ in `Config.kt`, rebuild and redeploy the Mini App, and use the same bot token fo
 
 ### Resetting a development database
 
-The initial Flyway schema now includes nullable hotel and food-item image URLs. An existing database has a different
-`V1` checksum and must be reset before using this development schema. **This permanently deletes every table and all
+The single Flyway schema migration includes the current database schema, including nullable hotel and food-item image URLs.
+An existing database with the previous migration history must be reset before using this consolidated schema.
+**This permanently deletes every table and all
 data in the selected database. Never run this against production.** Stop the server, verify the host and database name,
 and explicitly run the following only for the local `nammaoorufood` development database:
 
