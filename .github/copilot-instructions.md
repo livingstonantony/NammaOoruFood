@@ -2,7 +2,7 @@
 
 ## Project context
 
-Namma Ooru Food is a pickup-only food ordering platform for customers and local hotels. The repository is a Kotlin Multiplatform project: Compose Multiplatform clients share UI and business flows, while a Kotlin/Ktor backend serves a MySQL database. The shared client contains the customer app, hotel-owner app, and admin dashboard; there is no separate React frontend.
+Namma Ooru Food is a pickup-only food ordering platform for customers and local hotels. The repository is a Kotlin Multiplatform project: Compose Multiplatform clients share UI and business flows, while a Kotlin/Spring Boot backend serves a MySQL database. The shared client contains the customer app, hotel-owner app, and admin dashboard; there is no separate React frontend.
 
 Read `README.md` for setup, environment variables, build variants, limitations, and deployment notes. Inspect relevant source and tests before changing behavior; implementation and README take precedence over stale documentation.
 
@@ -11,7 +11,7 @@ Read `README.md` for setup, environment variables, build variants, limitations, 
 - `app/shared/src/commonMain`: shared Compose UI, MVI-style ViewModels and intents, repositories, network DTOs/clients, authentication/session management, dependency injection.
 - `app/shared/src/{androidMain,iosMain,jvmMain,jsMain,wasmJsMain}`: platform-specific implementations and clients.
 - `app/androidApp`, `app/iosApp`, `app/desktopApp`, `app/webApp`: platform entry points/build configuration. Android and desktop support product variants; iOS is customer-only; web is the Compose admin client.
-- `server/src/main/kotlin`: Ktor/Netty API, services, repositories, authentication, and configuration. `server/src/main/resources/db/migration` is the Flyway schema source; `server/src/main/resources/openapi/documentation.yaml` is the hand-maintained API spec.
+- `server/src/main/kotlin`: Spring Boot API, services, repositories, authentication, and configuration. `server/src/main/resources/db/migration` is the Flyway schema source; `server/src/main/resources/openapi/documentation.yaml` is the hand-maintained API spec.
 - `core`: small shared KMP utilities.
 - `gradle/libs.versions.toml`: dependency and plugin versions. Reuse catalog aliases.
 

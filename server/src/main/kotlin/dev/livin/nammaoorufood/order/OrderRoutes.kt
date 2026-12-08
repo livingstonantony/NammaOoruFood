@@ -1,56 +1,108 @@
 package dev.livin.nammaoorufood.order
 
-import dev.livin.nammaoorufood.auth.JWT_AUTH
-import dev.livin.nammaoorufood.auth.principalOrThrow
+import dev.livin.nammaoorufood.auth.UserPrincipal
 import dev.livin.nammaoorufood.plugins.ValidationException
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
 
-private fun ApplicationCall.orderId(): Long =
-    parameters["orderId"]?.toLongOrNull() ?: throw ValidationException("Invalid orderId")
-
-fun Route.orderRoutes(service: OrderService) {
-    authenticate(JWT_AUTH) {
-        route("/orders") {
-            post {
-                val (order, created) = service.place(call.principalOrThrow(), call.receive(), call.request.header("Idempotency-Key"))
-                call.respond(if (created) HttpStatusCode.Created else HttpStatusCode.OK, order)
-            }
-            get {
-                val q = call.request.queryParameters
-                val status = q["status"]?.let { s -> OrderStatus.entries.firstOrNull { it.name == s } ?: throw ValidationException("Invalid status") }
-                call.respond(service.list(call.principalOrThrow(), status, q["page"]?.toIntOrNull() ?: 1, q["pageSize"]?.toIntOrNull() ?: 20))
-            }
-            get("/active") { call.respond(service.active(call.principalOrThrow())) }
-            route("/{orderId}") {
-                get { call.respond(service.get(call.principalOrThrow(), call.orderId())) }
-                post("/accept") { call.respond(service.accept(call.principalOrThrow(), call.orderId())) }
-                post("/cancel") { call.respond(service.cancel(call.principalOrThrow(), call.orderId())) }
-                post("/reject") { call.respond(service.reject(call.principalOrThrow(), call.orderId())) }
-                patch("/status") {
-                    val body = call.receive<StatusUpdateRequest>()
-                    call.respond(service.updateStatus(call.principalOrThrow(), call.orderId(), body.status))
-                }
-            }
-        }
-        route("/owner") {
-            get("/orders") {
-                val q = call.request.queryParameters
-                val statuses = q["status"]?.split(",")?.filter { it.isNotBlank() }?.map { s ->
-                    OrderStatus.entries.firstOrNull { it.name == s.trim() } ?: throw ValidationException("Invalid status")
-                }?.toSet().orEmpty()
-                val hotelId = q["hotelId"]?.let { it.toLongOrNull() ?: throw ValidationException("Invalid hotelId") }
-                call.respond(service.ownerOrders(call.principalOrThrow(), hotelId, statuses, q["page"]?.toIntOrNull() ?: 1, q["pageSize"]?.toIntOrNull() ?: 50))
-            }
-            get("/dashboard") { call.respond(service.dashboard(call.principalOrThrow())) }
-            get("/sales-report") {
-                val q = call.request.queryParameters
-                call.respond(service.salesReport(call.principalOrThrow(), q["period"], q["from"], q["to"]))
-            }
-        }
+@RestController
+class OrderController(private val service: OrderService) {
+    @PostMapping("/orders")
+    fun place(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestBody request: PlaceOrderRequest,
+        @RequestHeader(name = "Idempotency-Key", required = false) idempotencyKey: String?,
+    ): ResponseEntity<OrderDto> {
+        val (order, created) = service.place(principal, request, idempotencyKey)
+        return ResponseEntity.status(if (created) HttpStatus.CREATED else HttpStatus.OK).body(order)
     }
+
+    @GetMapping("/orders")
+    fun list(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestParam(required = false) status: String?,
+        @RequestParam(required = false, defaultValue = "1") page: String,
+        @RequestParam(required = false, defaultValue = "20") pageSize: String,
+    ): OrderPage = service.list(principal, status?.let(::parseStatus), page.toIntOrNull() ?: 1, pageSize.toIntOrNull() ?: 20)
+
+    @GetMapping("/orders/active")
+    fun active(@AuthenticationPrincipal principal: UserPrincipal): List<OrderDto> = service.active(principal)
+
+    @GetMapping("/orders/{orderId}")
+    fun get(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable orderId: String,
+    ): OrderDto = service.get(principal, orderId.toLong("orderId"))
+
+    @PostMapping("/orders/{orderId}/accept")
+    fun accept(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable orderId: String,
+    ): OrderDto = service.accept(principal, orderId.toLong("orderId"))
+
+    @PostMapping("/orders/{orderId}/cancel")
+    fun cancel(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable orderId: String,
+    ): OrderDto = service.cancel(principal, orderId.toLong("orderId"))
+
+    @PostMapping("/orders/{orderId}/reject")
+    fun reject(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable orderId: String,
+    ): OrderDto = service.reject(principal, orderId.toLong("orderId"))
+
+    @PatchMapping("/orders/{orderId}/status")
+    fun updateStatus(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable orderId: String,
+        @RequestBody request: StatusUpdateRequest,
+    ): OrderDto = service.updateStatus(principal, orderId.toLong("orderId"), request.status)
+
+    @GetMapping("/owner/orders")
+    fun ownerOrders(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestParam(required = false) hotelId: String?,
+        @RequestParam(required = false) status: String?,
+        @RequestParam(required = false, defaultValue = "1") page: String,
+        @RequestParam(required = false, defaultValue = "50") pageSize: String,
+    ): OrderPage {
+        val statuses = status?.split(",")?.filter { it.isNotBlank() }?.map(::parseStatus)?.toSet().orEmpty()
+        return service.ownerOrders(
+            principal,
+            hotelId?.toLong("hotelId"),
+            statuses,
+            page.toIntOrNull() ?: 1,
+            pageSize.toIntOrNull() ?: 50,
+        )
+    }
+
+    @GetMapping("/owner/dashboard")
+    fun dashboard(@AuthenticationPrincipal principal: UserPrincipal): OwnerDashboard =
+        service.dashboard(principal)
+
+    @GetMapping("/owner/sales-report")
+    fun salesReport(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestParam(required = false) period: String?,
+        @RequestParam(required = false) from: String?,
+        @RequestParam(required = false) to: String?,
+    ): OwnerSalesReport = service.salesReport(principal, period, from, to)
 }
+
+private fun parseStatus(value: String): OrderStatus =
+    OrderStatus.entries.firstOrNull { it.name == value.trim() }
+        ?: throw ValidationException("Invalid status")
+
+private fun String.toLong(name: String): Long =
+    toLongOrNull() ?: throw ValidationException("Invalid $name")

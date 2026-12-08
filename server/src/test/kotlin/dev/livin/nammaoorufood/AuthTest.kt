@@ -10,10 +10,6 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
 import io.ktor.server.testing.*
 import java.sql.DriverManager
 import kotlin.test.*
@@ -44,14 +40,6 @@ class AuthTest {
     private fun ApplicationTestBuilder.setup(cfg: AppConfig = config()): HttpClient {
         application {
             module(cfg, testImageKit())
-            routing {
-                authenticate(JWT_AUTH) {
-                    get("/test/admin") {
-                        call.principalOrThrow().requireRole(Role.ADMIN)
-                        call.respondText("ok")
-                    }
-                }
-            }
         }
         return createClient { install(ContentNegotiation) { json(kotlinx.serialization.json.Json { ignoreUnknownKeys = true; explicitNulls = false }) } }
     }
@@ -103,7 +91,7 @@ class AuthTest {
         val auth = response.body<AuthResponse>()
         assertEquals(Role.HOTEL_OWNER, auth.user.role)
         assertEquals(HttpStatusCode.OK, client.get("/auth/me") { bearerAuth(auth.accessToken) }.status)
-        assertEquals(HttpStatusCode.Forbidden, client.get("/test/admin") { bearerAuth(auth.accessToken) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/admin/customers") { bearerAuth(auth.accessToken) }.status)
         val duplicate = client.post("/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(RegisterRequest("newowner", "password123", "Customer"))
@@ -135,13 +123,13 @@ class AuthTest {
     fun protectedEndpointsRequireAuthAndRole() = testApplication {
         val client = setup()
         assertEquals(HttpStatusCode.Unauthorized, client.get("/auth/me").status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/test/admin") { bearerAuth("garbage") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/admin/customers") { bearerAuth("garbage") }.status)
 
         val customer = client.login("customer", "customer12345").body<AuthResponse>()
-        assertEquals(HttpStatusCode.Forbidden, client.get("/test/admin") { bearerAuth(customer.accessToken) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/admin/customers") { bearerAuth(customer.accessToken) }.status)
 
         val admin = client.login("admin", "admin12345").body<AuthResponse>()
-        assertEquals(HttpStatusCode.OK, client.get("/test/admin") { bearerAuth(admin.accessToken) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/admin/customers") { bearerAuth(admin.accessToken) }.status)
     }
 
     @Test

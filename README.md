@@ -1,27 +1,28 @@
 # Namma Ooru Food
 
 Pickup-only food ordering for village hotels: customers order ahead, hotels accept and prepare, customers collect using the order number.
-Kotlin Multiplatform (Compose Multiplatform) clients plus a Ktor + MySQL backend.
+Kotlin Multiplatform (Compose Multiplatform) clients plus a Spring Boot + MySQL backend.
 
 ## Modules
 
 | Module | Purpose |
 |---|---|
-| `server` | Ktor/Netty API, MySQL (Flyway migrations, Exposed transactions, HikariCP), JWT + rotating refresh tokens |
+| `server` | Spring Boot API, MySQL (Flyway migrations, Exposed transactions, HikariCP), JWT + rotating refresh tokens |
 | `app/shared` | Shared Compose UI: login, Customer app, Hotel Owner app, Admin dashboard (chosen by the user's role) |
 | `app/androidApp`, `app/iosApp`, `app/desktopApp`, `app/webApp` | Platform entry points calling `App()` |
-| `telegramMiniApp` | Separate Kobweb customer Mini App; connects to the Ktor API |
+| `telegramMiniApp` | Separate Kobweb customer Mini App; connects to the backend API |
 | `core` | Shared KMP code |
 
 ## Backend
 
 ```
 mysql -uroot -p -e "CREATE DATABASE nammaoorufood; CREATE DATABASE nammaoorufood_test;"
-APP_ENV=local DB_URL=jdbc:mysql://localhost:3306/nammaoorufood DB_USER=namma_app DB_PASSWORD='replace-me' ./gradlew :server:run
+APP_ENV=local DB_URL=jdbc:mysql://localhost:3306/nammaoorufood DB_USER=namma_app DB_PASSWORD='replace-me' ./gradlew :server:bootRun
 APP_ENV=test SERVER_TEST_DB_URL=jdbc:mysql://localhost:3306/nammaoorufood_test DB_USER=namma_test DB_PASSWORD='replace-me' ./gradlew :server:test
 ./gradlew :app:shared:jvmTest                # client tests
 ```
 
+The `:server:bootRun` task runs from the repository root so root `.env` values and relative credential paths resolve correctly.
 Server tests truncate tables in the database selected by `SERVER_TEST_DB_URL` (default: `nammaoorufood_test`).
 Use a dedicated disposable test database, never a development or production database.
 
@@ -86,7 +87,7 @@ the server service account. The JSON is client configuration; the service-accoun
 ### Telegram customer bot
 
 1. Put `TELEGRAM_BOT_TOKEN` in the ignored repository-root `.env` or in the server process environment.
-   `./gradlew :server:run` reads this key from the root `.env` when it is absent from the environment; an
+   `./gradlew :server:bootRun` reads this key from the root `.env` when it is absent from the environment; an
    environment value takes precedence. Firebase settings are also loaded from `.env` for Android owner and customer push
    notifications.
    Other `.env` keys are **not** automatically loaded by Gradle: supply `APP_ENV`, database and ImageKit settings as
@@ -184,6 +185,8 @@ docker build -t namma-ooru-food-server .
 docker run --env-file .env -p 8080:8080 namma-ooru-food-server
 ```
 
+The image packages the Spring Boot executable JAR produced by `:server:bootJar`.
+
 Create the first admin with `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` (once), terminate TLS in front of the
 service, and use a managed MySQL with TLS. Never commit `.env`.
 
@@ -212,7 +215,7 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Desktop app:
   - Hot reload: `./gradlew :app:desktopApp:hotRun --auto`
   - Standard run: `./gradlew :app:desktopApp:run`
-- Server: `./gradlew :server:run`
+- Server: `./gradlew :server:bootRun`
 - Web app:
   - Wasm target (faster, modern browsers): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
   - JS target (slower, supports older browsers): `./gradlew :app:webApp:jsBrowserDevelopmentRun`

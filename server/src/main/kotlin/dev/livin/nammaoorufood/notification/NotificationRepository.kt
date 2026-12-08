@@ -51,13 +51,19 @@ interface NotificationRepository {
 class ExposedNotificationRepository : NotificationRepository {
     override fun insert(conn: Connection, userId: Long, orderId: Long, type: NotificationType, title: String, message: String): Boolean {
         val existing = NotificationsTable.selectAll()
-            .where { (NotificationsTable.userId eq userId) and (NotificationsTable.orderId eq orderId) }
+            .where {
+                (NotificationsTable.userId eq userId) and
+                    (NotificationsTable.orderId eq orderId) and
+                    (NotificationsTable.type eq type)
+            }
             .limit(1)
             .singleOrNull()
 
         return if (existing != null) {
             NotificationsTable.update({
-                (NotificationsTable.userId eq userId) and (NotificationsTable.orderId eq orderId)
+                (NotificationsTable.userId eq userId) and
+                    (NotificationsTable.orderId eq orderId) and
+                    (NotificationsTable.type eq type)
             }) {
                 it[NotificationsTable.type] = type
                 it[NotificationsTable.title] = title
@@ -99,7 +105,6 @@ class ExposedNotificationRepository : NotificationRepository {
                     createdAt = it[NotificationsTable.createdAt].toInstant(ZoneOffset.UTC).toString(),
                 )
             }
-            .distinctBy { it.orderId }
 
     override fun unreadCount(conn: Connection, userId: Long): Int =
         NotificationsTable.selectAll()

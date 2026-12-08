@@ -1,22 +1,21 @@
 package dev.livin.nammaoorufood
 
-import dev.livin.nammaoorufood.auth.JWT_AUTH
-import dev.livin.nammaoorufood.auth.UserPrincipal
+import dev.livin.nammaoorufood.auth.AuthResponse
+import dev.livin.nammaoorufood.auth.LoginRequest
+import dev.livin.nammaoorufood.config.AppConfig
 import dev.livin.nammaoorufood.imagekit.ImageKitConfig
-import dev.livin.nammaoorufood.imagekit.imageKitRoutes
-import dev.livin.nammaoorufood.plugins.configureErrorHandling
-import dev.livin.nammaoorufood.plugins.configureSerialization
-import dev.livin.nammaoorufood.user.Role
+import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.install
-import io.ktor.server.auth.Authentication
-import io.ktor.server.auth.bearer
-import io.ktor.server.config.MapApplicationConfig
-import io.ktor.server.routing.routing
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import java.time.Clock
 import java.time.Instant
@@ -27,14 +26,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-
-internal fun testImageKit() = ImageKitConfig.from(
-    MapApplicationConfig(
-        "imagekit.publicKey" to "public_test",
-        "imagekit.privateKey" to "private_key_test",
-        "imagekit.urlEndpoint" to "https://ik.imagekit.io/example",
-    ),
-)
 
 class ImageKitTest {
     private fun config() = testImageKit()
@@ -57,39 +48,42 @@ class ImageKitTest {
 
     @Test
     fun configurationRejectsMissingOrUnsafeValues() {
-        assertFailsWith<IllegalStateException> { ImageKitConfig.from(MapApplicationConfig()) }
+        assertFailsWith<IllegalStateException> { ImageKitConfig.fromProperties(emptyMap<String, String>()::get) }
         assertFailsWith<IllegalArgumentException> {
-            ImageKitConfig.from(MapApplicationConfig(
-                "imagekit.publicKey" to "public_test",
-                "imagekit.privateKey" to "private_key_test",
-                "imagekit.urlEndpoint" to "http://example.com",
-            ))
+            ImageKitConfig.fromProperties(
+                mapOf(
+                    "IMAGEKIT_PUBLIC_KEY" to "public_test",
+                    "IMAGEKIT_PRIVATE_KEY" to TEST_IMAGEKIT_PRIVATE_KEY,
+                    "IMAGEKIT_URL_ENDPOINT" to "http://example.com",
+                )::get,
+            )
         }
     }
 
     @Test
     fun endpointRequiresOwnerAndDoesNotReturnPrivateKey() = testApplication {
-        application {
-            configureSerialization()
-            configureErrorHandling()
-            install(Authentication) {
-                bearer(JWT_AUTH) {
-                    authenticate { credentials ->
-                        when (credentials.token) {
-                            "owner" -> UserPrincipal(1, Role.HOTEL_OWNER, 1)
-                            "customer" -> UserPrincipal(2, Role.CUSTOMER, 2)
-                            else -> null
-                        }
-                    }
-                }
-            }
-            routing { imageKitRoutes(config()) }
-        }
+        val cfg = AppConfig.fromEnv(
+            System.getenv() + mapOf(
+                "APP_ENV" to "test",
+                "DB_URL" to testDatabaseUrl(),
+                "LOGIN_RATE_LIMIT_PER_MINUTE" to "1000",
+            ),
+        )
+        application { module(cfg, testImageKit()) }
+        val http = createClient { install(ContentNegotiation) { json() } }
+        val ownerToken = http.post("/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest("owner", "owner12345"))
+        }.body<AuthResponse>().accessToken
+        val customerToken = http.post("/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest("customer", "customer12345"))
+        }.body<AuthResponse>().accessToken
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/imagekit/upload-auth").status)
-        assertEquals(HttpStatusCode.Forbidden, client.get("/api/imagekit/upload-auth") { bearerAuth("customer") }.status)
-        val response = client.get("/api/imagekit/upload-auth") { bearerAuth("owner") }
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/imagekit/upload-auth") { bearerAuth(customerToken) }.status)
+        val response = client.get("/api/imagekit/upload-auth") { bearerAuth(ownerToken) }
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        assertTrue(response.headers[HttpHeaders.CacheControl].orEmpty().contains("no-store"))
         val body = response.bodyAsText()
         assertTrue(body.contains("\"publicKey\":\"public_test\""))
         assertFalse(body.contains("private_key_test"))

@@ -1,27 +1,32 @@
 package dev.livin.nammaoorufood.push
 
-import dev.livin.nammaoorufood.auth.JWT_AUTH
-import dev.livin.nammaoorufood.auth.principalOrThrow
-import io.ktor.http.HttpStatusCode
-import io.ktor.server.auth.authenticate
-import io.ktor.server.request.receive
-import io.ktor.server.response.respond
-import io.ktor.server.routing.Route
-import io.ktor.server.routing.delete
-import io.ktor.server.routing.post
-import io.ktor.server.routing.route
+import dev.livin.nammaoorufood.auth.UserPrincipal
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 
-fun Route.customerPushRoutes(service: CustomerPushTokenService) {
-    authenticate(JWT_AUTH) {
-        route("/customer/push-tokens") {
-            post {
-                service.register(call.principalOrThrow(), call.receive<CustomerPushTokenRequest>().token)
-                call.respond(HttpStatusCode.NoContent)
-            }
-            delete {
-                service.remove(call.principalOrThrow(), call.receive<CustomerPushTokenRequest>().token)
-                call.respond(HttpStatusCode.NoContent)
-            }
-        }
+@RestController
+@RequestMapping("/customer/push-tokens")
+class CustomerPushController(private val service: CustomerPushTokenService) {
+    @PostMapping
+    fun register(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestBody request: CustomerPushTokenRequest,
+    ): ResponseEntity<Unit> {
+        service.register(principal, request.token)
+        return ResponseEntity.noContent().build()
+    }
+
+    @DeleteMapping
+    fun remove(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestBody request: CustomerPushTokenRequest,
+    ): ResponseEntity<Unit> {
+        service.remove(principal, request.token)
+        return ResponseEntity.noContent().build()
     }
 }

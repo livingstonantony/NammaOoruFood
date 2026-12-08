@@ -196,7 +196,7 @@ class AdminTest {
     @Test
     fun adminCanResetUserPasswordAndLoginWithNewPassword() = testApplication {
         val f = fixture()
-        val customerToken = f.c.token("customer", "CustomerPass123!")
+        val customerToken = f.c.token("customer", "customer12345")
         assertNotNull(customerToken)
 
         // Reset password by admin
@@ -209,7 +209,7 @@ class AdminTest {
         assertEquals(HttpStatusCode.NoContent, resetRes.status)
 
         // Old password login fails
-        val oldLogin = f.c.post("/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("customer", "CustomerPass123!")) }
+        val oldLogin = f.c.post("/auth/login") { contentType(ContentType.Application.Json); setBody(LoginRequest("customer", "customer12345")) }
         assertEquals(HttpStatusCode.Unauthorized, oldLogin.status)
 
         // Old access token session is revoked

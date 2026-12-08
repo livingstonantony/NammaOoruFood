@@ -52,7 +52,6 @@ class TelegramInitDataVerifier(private val botToken: String, private val clock: 
         if (profile.id <= 0) throw UnauthorizedException("Invalid Telegram data")
         val name = listOfNotNull(profile.first_name, profile.last_name).joinToString(" ").trim().take(100)
         if (name.isEmpty()) throw UnauthorizedException("Invalid Telegram data")
-        println("VerifiedTelegramUser: "+VerifiedTelegramUser(profile.id, name, profile.username?.take(255)).toString())
         return VerifiedTelegramUser(profile.id, name, profile.username?.take(255))
     }
 

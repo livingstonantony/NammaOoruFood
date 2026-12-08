@@ -27,7 +27,7 @@ jobs:
         env:
           DB_USER: root
           DB_PASSWORD: root
-        run: ./gradlew :server:test :server:buildFatJar --console=plain
+        run: ./gradlew :server:test :server:bootJar --console=plain
 
   client:
     runs-on: ubuntu-latest

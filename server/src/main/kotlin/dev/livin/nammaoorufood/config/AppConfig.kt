@@ -36,6 +36,32 @@ data class AppConfig(
     val isProduction: Boolean get() = !environment.trim().lowercase().let { it == "local" || it == "test" }
 
     companion object {
+        fun fromSpringEnvironment(property: (String) -> String?, file: Path = Path.of(".env")): AppConfig {
+            val keys = setOf(
+                "APP_ENV",
+                "JWT_SECRET",
+                "DB_URL",
+                "DB_USER",
+                "DB_PASSWORD",
+                "DB_POOL_SIZE",
+                "ACCESS_TOKEN_MINUTES",
+                "REFRESH_TOKEN_DAYS",
+                "LOGIN_RATE_LIMIT_PER_MINUTE",
+                "SEED_DEV_ACCOUNTS",
+                "BOOTSTRAP_ADMIN_USERNAME",
+                "BOOTSTRAP_ADMIN_PASSWORD",
+                "CORS_ALLOWED_ORIGINS",
+                "TELEGRAM_BOT_TOKEN",
+                "TELEGRAM_BOT_POLLING_ENABLED",
+                "TELEGRAM_MINI_APP_URL",
+                "FIREBASE_PROJECT_ID",
+                "FIREBASE_SERVICE_ACCOUNT_PATH",
+            )
+            val environment = System.getenv().toMutableMap()
+            keys.forEach { key -> property(key)?.let { environment[key] = it } }
+            return fromSystemEnvironment(environment, file)
+        }
+
         fun fromSystemEnvironment(env: Map<String, String> = System.getenv(), file: Path = Path.of(".env")): AppConfig {
             if (!Files.exists(file)) return fromEnv(env)
             val supportedKeys = setOf(

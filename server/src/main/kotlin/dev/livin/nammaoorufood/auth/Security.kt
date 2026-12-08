@@ -52,3 +52,9 @@ class TokenService(private val config: AuthConfig) {
         const val CLAIM_SESSION = "sid"
     }
 }
+
+fun UserPrincipal.requireRole(vararg allowed: Role) {
+    if (role !in allowed) {
+        throw dev.livin.nammaoorufood.plugins.ForbiddenException()
+    }
+}

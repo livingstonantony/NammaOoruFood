@@ -92,7 +92,8 @@ class NotificationTest {
         assertEquals(0, f.c.send<Unit>(HttpMethod.Get, "/notifications?unread=true", f.customer).body<NotificationPage>().items.size)
 
         f.c.send(HttpMethod.Patch, "/orders/${o.id}/status", f.owner, StatusUpdateRequest(OrderStatus.COMPLETED))
-        val completed = f.c.send<Unit>(HttpMethod.Get, "/notifications", f.customer).body<NotificationPage>().items.single()
+        val completed = f.c.send<Unit>(HttpMethod.Get, "/notifications", f.customer)
+            .body<NotificationPage>().items.first { it.type == NotificationType.ORDER_COMPLETED }
         assertEquals(NotificationType.ORDER_COMPLETED, completed.type)
     }
 

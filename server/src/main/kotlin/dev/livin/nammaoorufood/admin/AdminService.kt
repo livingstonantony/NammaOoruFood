@@ -1,10 +1,8 @@
 package dev.livin.nammaoorufood.admin
 
-import dev.livin.nammaoorufood.auth.JWT_AUTH
 import dev.livin.nammaoorufood.auth.PasswordHasher
 import dev.livin.nammaoorufood.auth.SessionRepository
 import dev.livin.nammaoorufood.auth.UserPrincipal
-import dev.livin.nammaoorufood.auth.principalOrThrow
 import dev.livin.nammaoorufood.database.Database
 import dev.livin.nammaoorufood.hotel.BUSINESS_ZONE
 import dev.livin.nammaoorufood.order.*
@@ -13,12 +11,6 @@ import dev.livin.nammaoorufood.plugins.NotFoundException
 import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
 import dev.livin.nammaoorufood.user.UserRepository
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -43,7 +35,6 @@ class AdminService(
             CustomerPage(admin.searchCustomers(conn, query, active, size, (pageNo - 1) * size), pageNo, size, admin.countCustomers(conn, query, active))
         }
     }
-
     // Deactivation also revokes every session so the customer is signed out immediately.
     fun setCustomerActive(p: UserPrincipal, id: Long, active: Boolean): CustomerDto {
         requireAdmin(p)
@@ -121,12 +112,18 @@ class AdminService(
         if (p.role != Role.ADMIN) throw ForbiddenException()
     }
 
-    fun resolveFilter(q: Parameters): AdminOrderFilter {
-        val range = if (q["from"] != null || q["to"] != null) resolveRange(parseDate(q["from"]), parseDate(q["to"])) else null
+    fun resolveFilter(
+        statusValue: String?,
+        hotelIdValue: String?,
+        customerIdValue: String?,
+        fromValue: String?,
+        toValue: String?,
+    ): AdminOrderFilter {
+        val range = if (fromValue != null || toValue != null) resolveRange(parseDate(fromValue), parseDate(toValue)) else null
         return AdminOrderFilter(
-            status = q["status"]?.let { s -> OrderStatus.entries.firstOrNull { it.name == s } ?: throw ValidationException("Invalid status") },
-            hotelId = q["hotelId"]?.let { it.toLongOrNull() ?: throw ValidationException("Invalid hotelId") },
-            customerId = q["customerId"]?.let { it.toLongOrNull() ?: throw ValidationException("Invalid customerId") },
+            status = statusValue?.let { s -> OrderStatus.entries.firstOrNull { it.name == s } ?: throw ValidationException("Invalid status") },
+            hotelId = hotelIdValue?.let { it.toLongOrNull() ?: throw ValidationException("Invalid hotelId") },
+            customerId = customerIdValue?.let { it.toLongOrNull() ?: throw ValidationException("Invalid customerId") },
             from = range?.start,
             to = range?.endExclusive,
         )
@@ -134,39 +131,5 @@ class AdminService(
 
     fun parseDate(s: String?): LocalDate? = s?.let {
         try { LocalDate.parse(it) } catch (e: DateTimeParseException) { throw ValidationException("Invalid date '$it', expected yyyy-MM-dd") }
-    }
-}
-
-fun Route.adminRoutes(service: AdminService) {
-    authenticate(JWT_AUTH) {
-        route("/admin") {
-            get("/customers") {
-                val q = call.request.queryParameters
-                call.respond(service.customers(call.principalOrThrow(), q["q"], q["active"]?.toBooleanStrictOrNull(), q["page"]?.toIntOrNull() ?: 1, q["pageSize"]?.toIntOrNull() ?: 20))
-            }
-            patch("/customers/{id}/active") {
-                val id = call.parameters["id"]?.toLongOrNull() ?: throw ValidationException("Invalid id")
-                call.respond(service.setCustomerActive(call.principalOrThrow(), id, call.receive<ActiveRequest>().active))
-            }
-            post("/users/reset-password") {
-                val req = call.receive<ResetPasswordRequest>()
-                service.resetUserPassword(call.principalOrThrow(), req.username, req.newPassword)
-                call.respond(HttpStatusCode.NoContent)
-            }
-            get("/orders") {
-                val q = call.request.queryParameters
-                val p = call.principalOrThrow()
-                if (p.role != Role.ADMIN) throw ForbiddenException()
-                call.respond(service.orders(p, service.resolveFilter(q), q["page"]?.toIntOrNull() ?: 1, q["pageSize"]?.toIntOrNull() ?: 20))
-            }
-            get("/reports/overview") {
-                val q = call.request.queryParameters
-                call.respond(service.overview(call.principalOrThrow(), service.parseDate(q["from"]), service.parseDate(q["to"])))
-            }
-            get("/reports/hotels") {
-                val q = call.request.queryParameters
-                call.respond(service.hotelSales(call.principalOrThrow(), service.parseDate(q["from"]), service.parseDate(q["to"])))
-            }
-        }
     }
 }

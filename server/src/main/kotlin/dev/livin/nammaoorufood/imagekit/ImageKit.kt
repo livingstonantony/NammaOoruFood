@@ -1,16 +1,12 @@
 package dev.livin.nammaoorufood.imagekit
 
-import dev.livin.nammaoorufood.auth.JWT_AUTH
-import dev.livin.nammaoorufood.auth.principalOrThrow
+import dev.livin.nammaoorufood.auth.UserPrincipal
 import dev.livin.nammaoorufood.auth.requireRole
 import dev.livin.nammaoorufood.user.Role
-import io.ktor.server.auth.authenticate
-import io.ktor.server.config.ApplicationConfig
-import io.ktor.http.HttpHeaders
-import io.ktor.server.response.respond
-import io.ktor.server.response.header
-import io.ktor.server.routing.Route
-import io.ktor.server.routing.get
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 import kotlinx.serialization.Serializable
 import java.net.URI
 import java.time.Clock
@@ -37,13 +33,14 @@ class ImageKitConfig private constructor(
     }
 
     companion object {
-        fun from(config: ApplicationConfig): ImageKitConfig {
-            fun required(name: String): String =
-                config.propertyOrNull("imagekit.$name")?.getString()?.takeIf { it.isNotBlank() }
-                    ?: error("Missing required ImageKit configuration: imagekit.$name")
-            val publicKey = required("publicKey")
-            val privateKey = required("privateKey")
-            val endpoint = required("urlEndpoint")
+        fun fromProperties(property: (String) -> String?): ImageKitConfig {
+            fun required(name: String, key: String): String =
+                property("IMAGEKIT_$key")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: error("Missing required ImageKit configuration: IMAGEKIT_$key")
+            val publicKey = required("publicKey", "PUBLIC_KEY")
+            val privateKey = required("privateKey", "PRIVATE_KEY")
+            val endpoint = required("urlEndpoint", "URL_ENDPOINT")
             val uri = try {
                 URI(endpoint)
             } catch (_: IllegalArgumentException) {
@@ -61,12 +58,12 @@ class ImageKitConfig private constructor(
 @Serializable
 data class UploadAuth(val token: String, val signature: String, val expire: Long, val publicKey: String)
 
-fun Route.imageKitRoutes(config: ImageKitConfig) {
-    authenticate(JWT_AUTH) {
-        get("/api/imagekit/upload-auth") {
-            call.principalOrThrow().requireRole(Role.HOTEL_OWNER)
-            call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respond(config.credentials())
-        }
+@RestController
+@RequestMapping("/api/imagekit")
+class ImageKitController(private val config: ImageKitConfig) {
+    @GetMapping("/upload-auth")
+    fun uploadAuth(@AuthenticationPrincipal principal: UserPrincipal): UploadAuth {
+        principal.requireRole(Role.HOTEL_OWNER)
+        return config.credentials()
     }
 }

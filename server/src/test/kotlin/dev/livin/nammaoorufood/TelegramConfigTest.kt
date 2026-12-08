@@ -94,6 +94,25 @@ class TelegramConfigTest {
     }
 
     @Test
+    fun springEnvironmentAlsoLoadsSupportedValuesFromEnvFile() {
+        val file = Files.createTempFile("spring-config-", ".env")
+        try {
+            Files.writeString(file, "TELEGRAM_BOT_TOKEN=123:file-token\n")
+            val properties = mapOf("APP_ENV" to "test")
+            val config = AppConfig.fromSpringEnvironment(properties::get, file)
+            assertEquals("123:file-token", config.telegramBotToken)
+
+            val overridden = AppConfig.fromSpringEnvironment(
+                (properties + ("TELEGRAM_BOT_TOKEN" to "456:env-token"))::get,
+                file,
+            )
+            assertEquals("456:env-token", overridden.telegramBotToken)
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
     fun firebaseProjectAndCredentialPathMustBeConfiguredTogether() {
         assertFailsWith<IllegalArgumentException> {
             AppConfig.fromEnv(mapOf("APP_ENV" to "local", "FIREBASE_PROJECT_ID" to "firebase-project"))

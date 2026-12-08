@@ -1,24 +1,45 @@
 package dev.livin.nammaoorufood.websocket
 
-import io.ktor.server.routing.*
-import io.ktor.server.websocket.*
-import io.ktor.websocket.*
-import kotlinx.coroutines.channels.consumeEach
+import dev.livin.nammaoorufood.config.AppConfig
+import org.springframework.context.annotation.Configuration
+import org.springframework.web.socket.CloseStatus
+import org.springframework.web.socket.TextMessage
+import org.springframework.web.socket.WebSocketSession
+import org.springframework.web.socket.handler.TextWebSocketHandler
+import org.springframework.web.socket.config.annotation.EnableWebSocket
+import org.springframework.web.socket.config.annotation.WebSocketConfigurer
+import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 
-fun Route.websocketRoutes() {
-    webSocket("/ws/events") {
-        ServerEventBus.register(this)
-        try {
-            incoming.consumeEach { frame ->
-                if (frame is Frame.Text) {
-                    val text = frame.readText()
-                    if (text.equals("ping", ignoreCase = true)) {
-                        send(Frame.Text("pong"))
-                    }
-                }
-            }
-        } finally {
-            ServerEventBus.unregister(this)
+class EventWebSocketHandler : TextWebSocketHandler() {
+    override fun afterConnectionEstablished(session: WebSocketSession) {
+        ServerEventBus.register(session)
+    }
+
+    override fun handleTextMessage(session: WebSocketSession, message: TextMessage) {
+        if (message.payload.equals("ping", ignoreCase = true)) {
+            session.sendMessage(TextMessage("pong"))
+        }
+    }
+
+    override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
+        ServerEventBus.unregister(session)
+    }
+
+    override fun handleTransportError(session: WebSocketSession, exception: Throwable) {
+        ServerEventBus.unregister(session)
+        session.close(CloseStatus.SERVER_ERROR)
+    }
+}
+
+@Configuration
+@EnableWebSocket
+class WebSocketConfiguration(private val appConfig: AppConfig) : WebSocketConfigurer {
+    override fun registerWebSocketHandlers(registry: WebSocketHandlerRegistry) {
+        val handler = registry.addHandler(EventWebSocketHandler(), "/ws/events")
+        if (appConfig.isProduction) {
+            handler.setAllowedOrigins(*appConfig.corsAllowedOrigins.toTypedArray())
+        } else {
+            handler.setAllowedOriginPatterns("*")
         }
     }
 }
