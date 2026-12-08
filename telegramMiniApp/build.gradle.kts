@@ -1,5 +1,4 @@
 import com.varabyte.kobweb.gradle.application.util.configAsKobwebApplication
-import kotlinx.html.link
 import kotlinx.html.script
 
 plugins {
@@ -18,7 +17,6 @@ kobweb {
             description.set("Order for pickup from local hotels")
             head.add {
                 script(src = "https://telegram.org/js/telegram-web-app.js") {}
-                link(href = "/styles.css", rel = "stylesheet")
             }
         }
     }
@@ -33,6 +31,7 @@ kotlin {
             implementation(libs.kobweb.core)
             implementation(libs.kobweb.silk)
             implementation(libs.kobweb.silkFoundation)
+            implementation(libs.kobweb.silkApp)
             implementation(libs.kotlinx.serializationJson)
             implementation(libs.kotlinx.coroutinesCore)
         }

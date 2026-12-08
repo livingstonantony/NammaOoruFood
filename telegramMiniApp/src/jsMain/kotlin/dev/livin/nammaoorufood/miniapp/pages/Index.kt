@@ -1,18 +1,272 @@
 package dev.livin.nammaoorufood.miniapp.pages
 
 import androidx.compose.runtime.*
+import com.varabyte.kobweb.compose.css.*
+import com.varabyte.kobweb.compose.foundation.layout.Arrangement
+import com.varabyte.kobweb.compose.foundation.layout.Box
+import com.varabyte.kobweb.compose.foundation.layout.Column
+import com.varabyte.kobweb.compose.foundation.layout.Row
+import com.varabyte.kobweb.compose.ui.Alignment
 import com.varabyte.kobweb.compose.ui.Modifier
+import com.varabyte.kobweb.compose.ui.graphics.Color
+import com.varabyte.kobweb.compose.ui.graphics.Colors
 import com.varabyte.kobweb.compose.ui.modifiers.attr
-import com.varabyte.kobweb.compose.ui.modifiers.classNames
-import com.varabyte.kobweb.compose.ui.toAttrs
+import com.varabyte.kobweb.compose.ui.modifiers.*
+import com.varabyte.kobweb.compose.ui.styleModifier
 import com.varabyte.kobweb.core.Page
+import com.varabyte.kobweb.silk.components.forms.Button
+import com.varabyte.kobweb.silk.components.forms.TextInput
+import com.varabyte.kobweb.silk.components.text.SpanText as Text
+import com.varabyte.kobweb.silk.style.CssStyle
+import com.varabyte.kobweb.silk.style.toModifier
 import dev.livin.nammaoorufood.miniapp.*
+import kotlinx.browser.document
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.web.attributes.disabled
-import org.jetbrains.compose.web.dom.*
+import org.jetbrains.compose.web.css.*
+import org.w3c.dom.HTMLImageElement
+import org.w3c.dom.events.Event
 import kotlin.time.Duration.Companion.milliseconds
+
+private val BrandGreen = Color.rgb(35, 109, 75)
+private val MutedTextColor = Color.rgb(102, 119, 110)
+private val SurfaceBorderColor = Color.rgb(230, 235, 229)
+private val SoftGreen = Color.rgb(237, 243, 238)
+
+val MiniAppCardStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(Colors.White)
+            .border(1.px, LineStyle.Solid, SurfaceBorderColor)
+            .borderRadius(16.px)
+            .padding(16.px)
+            .margin(0.px, 0.px, 10.px, 0.px)
+    }
+}
+
+val MiniAppButtonBaseStyle = CssStyle {
+    base {
+        Modifier
+            .borderRadius(10.px)
+            .border(0.px, LineStyle.Solid, Colors.Transparent)
+            .padding(10.px, 15.px)
+            .fontWeight(FontWeight.SemiBold)
+    }
+}
+
+val MiniAppPrimaryButtonStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(BrandGreen)
+            .color(Colors.White)
+    }
+}
+
+val MiniAppSecondaryButtonStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(SoftGreen)
+            .color(Color.rgb(40, 93, 67))
+    }
+}
+
+val MiniAppDangerButtonStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(Color.rgb(255, 241, 237))
+            .color(Color.rgb(165, 61, 43))
+    }
+}
+
+val MiniAppInputStyle = CssStyle {
+    base {
+        Modifier
+            .border(1.px, LineStyle.Solid, Color.rgb(213, 222, 214))
+            .borderRadius(10.px)
+            .padding(11.px)
+            .fontFamily("inherit")
+            .fontSize(1.cssRem)
+    }
+}
+
+val MiniAppBlockTextStyle = CssStyle {
+    base {
+        Modifier
+            .display(DisplayStyle.Block)
+            .lineHeight(1.5)
+    }
+}
+
+val MiniAppMutedTextStyle = CssStyle {
+    base {
+        Modifier
+            .display(DisplayStyle.Block)
+            .lineHeight(1.5)
+            .color(MutedTextColor)
+            .fontSize(0.9.cssRem)
+    }
+}
+
+val MiniAppPriceTextStyle = CssStyle {
+    base {
+        Modifier
+            .display(DisplayStyle.Block)
+            .lineHeight(1.5)
+            .fontWeight(FontWeight.Bold)
+            .color(Color.rgb(40, 93, 67))
+    }
+}
+
+val MiniAppMessageBaseStyle = CssStyle {
+    base {
+        Modifier
+            .borderRadius(12.px)
+            .padding(12.px)
+            .margin(12.px, 0.px)
+            .lineHeight(1.4)
+    }
+}
+
+val MiniAppErrorMessageStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(Color.rgb(255, 241, 237))
+            .color(Color.rgb(146, 62, 46))
+    }
+}
+
+val MiniAppNoticeMessageStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(Color.rgb(238, 245, 235))
+            .color(Color.rgb(49, 93, 59))
+    }
+}
+
+val MiniAppBadgeStyle = CssStyle {
+    base {
+        Modifier
+            .backgroundColor(Color.rgb(232, 245, 233))
+            .color(Color.rgb(37, 116, 71))
+            .borderRadius(20.px)
+            .padding(5.px, 9.px)
+            .fontSize(0.75.cssRem)
+            .fontWeight(FontWeight.Bold)
+            .whiteSpace(WhiteSpace.NoWrap)
+    }
+}
+
+val MiniAppHeadingBaseStyle = CssStyle {
+    base {
+        Modifier
+            .display(DisplayStyle.Block)
+            .fontWeight(FontWeight.Bold)
+    }
+}
+
+val MiniAppTitleStyle = CssStyle {
+    base {
+        Modifier
+            .fontSize(1.65.cssRem)
+            .letterSpacing(-0.03.cssRem)
+    }
+}
+
+val MiniAppSectionHeadingStyle = CssStyle {
+    base {
+        Modifier.fontSize(1.25.cssRem)
+    }
+}
+
+val MiniAppItemHeadingStyle = CssStyle {
+    base {
+        Modifier.fontSize(1.cssRem)
+    }
+}
+
+val MiniAppSectionTitleStyle = CssStyle {
+    base {
+        Modifier
+            .width(100.percent)
+            .margin(22.px, 0.px, 12.px, 0.px)
+    }
+}
+
+@Composable
+private fun Modifier.cardSurface() = then(MiniAppCardStyle.toModifier())
+
+@Composable
+private fun Modifier.buttonSurface(
+    secondary: Boolean = false,
+    danger: Boolean = false,
+    wide: Boolean = false
+) = then(MiniAppButtonBaseStyle.toModifier())
+    .then(
+        when {
+            danger -> MiniAppDangerButtonStyle
+            secondary -> MiniAppSecondaryButtonStyle
+            else -> MiniAppPrimaryButtonStyle
+        }
+            .toModifier()
+    )
+    .then(if (wide) Modifier.width(100.percent) else Modifier)
+
+@Composable
+private fun Modifier.inputSurface() = width(100.percent).then(MiniAppInputStyle.toModifier())
+
+@Composable
+private fun Modifier.blockText() = then(MiniAppBlockTextStyle.toModifier())
+
+@Composable
+private fun Modifier.mutedText() = then(MiniAppMutedTextStyle.toModifier())
+
+@Composable
+private fun Modifier.priceText() = then(MiniAppPriceTextStyle.toModifier())
+
+@Composable
+private fun Modifier.messageSurface(error: Boolean) = then(MiniAppMessageBaseStyle.toModifier())
+    .then((if (error) MiniAppErrorMessageStyle else MiniAppNoticeMessageStyle).toModifier())
+
+@Composable
+private fun Modifier.badgeSurface() = then(MiniAppBadgeStyle.toModifier())
+
+@Composable
+private fun Heading(text: String, level: Int, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier.headingSurface(level))
+}
+
+@Composable
+private fun Modifier.headingSurface(level: Int) = this
+    .attr("role", "heading")
+    .attr("aria-level", level.toString())
+    .then(MiniAppHeadingBaseStyle.toModifier())
+    .then(
+        when (level) {
+            1 -> MiniAppTitleStyle
+            2 -> MiniAppSectionHeadingStyle
+            else -> MiniAppItemHeadingStyle
+        }.toModifier()
+    )
+
+@Composable
+private fun Modifier.sectionTitle() = then(MiniAppSectionTitleStyle.toModifier())
+
+private fun String.asCssUrl(): String {
+    val escaped = replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\a ")
+        .replace("\r", "\\d ")
+        .replace("\u000C", "\\c ")
+    return "url(\"$escaped\")"
+}
+
+private fun Modifier.menuImage(url: String) = this.styleModifier {
+    backgroundImage(url.asCssUrl())
+    backgroundSize("cover")
+    backgroundPosition("center")
+    backgroundRepeat("no-repeat")
+}
 
 @Composable
 private fun FoodItemThumbnail(imageUrl: String?, name: String) {
@@ -20,22 +274,51 @@ private fun FoodItemThumbnail(imageUrl: String?, name: String) {
     var imageError by remember(imageUrl) { mutableStateOf(false) }
     val validUrl = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
 
-    Div(attrs = Modifier.classNames("food-thumbnail-container").toAttrs()) {
-        if (validUrl == null || imageError || !imageLoaded) {
-            Div(attrs = Modifier.classNames("food-thumbnail-placeholder").toAttrs()) {
-                Text("🍽️")
-            }
+    DisposableEffect(validUrl) {
+        imageLoaded = false
+        imageError = false
+        val probe = validUrl?.let { document.createElement("img") as HTMLImageElement }
+        val onLoad: (Event) -> Unit = { imageLoaded = true }
+        val onError: (Event) -> Unit = { imageError = true }
+        probe?.addEventListener("load", onLoad)
+        probe?.addEventListener("error", onError)
+        probe?.src = validUrl.orEmpty()
+        onDispose {
+            probe?.removeEventListener("load", onLoad)
+            probe?.removeEventListener("error", onError)
         }
-        if (validUrl != null && !imageError) {
-            Img(
-                src = validUrl,
-                alt = "$name food image",
-                attrs = {
-                    classes("food-thumbnail", if (imageLoaded) "loaded" else "loading")
-                    attr("loading", "lazy")
-                    addEventListener("load") { imageLoaded = true }
-                    addEventListener("error") { imageError = true }
-                }
+    }
+
+    val loadedImageModifier = if (validUrl != null && imageLoaded && !imageError) {
+        Modifier.styleModifier {
+            backgroundImage(validUrl.asCssUrl())
+            backgroundSize("cover")
+            backgroundPosition("center")
+            backgroundRepeat("no-repeat")
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .width(64.px)
+            .height(64.px)
+            .borderRadius(12.px)
+            .overflow(Overflow.Hidden)
+            .backgroundColor(Color.rgb(230, 235, 229))
+            .then(loadedImageModifier)
+            .attr("role", "img")
+            .attr("aria-label", "$name food image"),
+        contentAlignment = Alignment.Center
+    ) {
+        if (validUrl == null || imageError || !imageLoaded) {
+            Text(
+                "🍽️",
+                modifier = Modifier
+                    .fontSize(1.5.cssRem)
+                    .color(MutedTextColor)
+                    .attr("aria-hidden", "true")
             )
         }
     }
@@ -60,9 +343,13 @@ fun HomePage() {
                 return
             }
             if (match > start) Text(text.substring(start, match))
-            Span(attrs = Modifier.classNames("search-highlight").toAttrs()) {
-                Text(text.substring(match, match + term.length))
-            }
+            Text(
+                text.substring(match, match + term.length),
+                modifier = Modifier
+                    .backgroundColor(Color.rgb(255, 224, 138))
+                    .borderRadius(3.px)
+                    .padding(0.px, 2.px)
+            )
             start = match + term.length
         }
     }
@@ -167,69 +454,126 @@ fun HomePage() {
         }
     }
 
-    Main {
-        Div(attrs = Modifier.classNames("header").toAttrs()) {
-            Div {
-                Div(attrs = Modifier.classNames("brand").toAttrs()) { Text("Namma Ooru Food") }
-                H1 { Text(selected?.name ?: "Find your food") }
-                P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Local favourites, ready for pickup.") }
+    Column(
+        modifier = Modifier
+            .width(100.percent)
+            .maxWidth(700.px)
+            .styleModifier {
+                property("margin-left", StylePropertyValue("auto"))
+                property("margin-right", StylePropertyValue("auto"))
             }
+            .padding(20.px, 16.px, 48.px)
+            .attr("role", "main"),
+        verticalArrangement = Arrangement.Top
+    ) {
+        Column(
+            modifier = Modifier.styleModifier { marginBottom(24.px) },
+            verticalArrangement = Arrangement.spacedBy(5.px)
+        ) {
+            Text(
+                "Namma Ooru Food",
+                modifier = Modifier
+                    .color(BrandGreen)
+                    .fontWeight(FontWeight.Bold)
+                    .fontSize(0.78.cssRem)
+                    .textTransform(TextTransform.Uppercase)
+                    .letterSpacing(0.12.cssRem)
+            )
+            Heading(selected?.name ?: "Find your food", level = 1)
+            Text("Local favourites, ready for pickup.", modifier = Modifier.mutedText())
         }
-        if (mockMode) Div(attrs = Modifier.classNames("notice").attr("role", "status").toAttrs()) {
-            Text("Mock mode: sample data only. Orders are not sent and are cleared on reload.")
+        if (mockMode) {
+            Text(
+                "Mock mode: sample data only. Orders are not sent and are cleared on reload.",
+                modifier = Modifier.messageSurface(error = false).attr("role", "status")
+            )
         }
-        if (error != null) Div(attrs = Modifier.classNames("error").attr("role", "alert").toAttrs()) { Text(error!!) }
-        if (notice != null) Div(attrs = Modifier.classNames("notice").attr("role", "status").toAttrs()) { Text(notice!!) }
+        error?.let { message ->
+            Text(message, modifier = Modifier.messageSurface(error = true).attr("role", "alert"))
+        }
+        notice?.let { message ->
+            Text(message, modifier = Modifier.messageSurface(error = false).attr("role", "status"))
+        }
         if (loading) {
-            P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Connecting to Telegram…") }
+            Text("Connecting to Telegram…", modifier = Modifier.mutedText())
         } else if (api == null) {
-            P(attrs = Modifier.classNames("muted").toAttrs()) { Text("Please reopen the Mini App from your bot and try again.") }
+            Text(
+                "Please reopen the Mini App from your bot and try again.",
+                modifier = Modifier.mutedText()
+            )
         } else {
             val client = api!!
             if (selected == null) {
-                Div(attrs = Modifier.classNames("section-title").toAttrs()) {
-                    H2 { Text("Open hotels") }
-                    Button(attrs = {
-                        classes("button", "secondary")
-                        if (busy) disabled()
-                        onClick {
+                Row(
+                    modifier = Modifier.sectionTitle(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Heading("Open hotels", level = 2)
+                    Button(
+                        onClick = {
                             busy = true
                             scope.launch {
                                 showError { loadHotels(client, page, searchQuery) }
                                 busy = false
                             }
-                        }
-                    }) { Text("Refresh") }
+                        },
+                        modifier = Modifier.buttonSurface(secondary = true),
+                        enabled = !busy
+                    ) { Text("Refresh") }
                 }
-                TextInput(attrs = {
-                    classes("hotel-search")
-                    attr("placeholder", "Search hotels by name or address")
-                    attr("aria-label", "Search hotels by name or address")
-                    value(searchQuery)
-                    onInput {
-                        searchQuery = it.value
+                TextInput(
+                    text = searchQuery,
+                    onTextChange = {
+                        searchQuery = it
                         searchEdited = true
                         page = 1
-                    }
-                })
-                if (hotels.isEmpty()) P(attrs = Modifier.classNames("card", "muted").toAttrs()) {
-                    Text(if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.")
+                    },
+                    modifier = Modifier.inputSurface()
+                        .styleModifier { marginBottom(12.px) }
+                        .attr("aria-label", "Search hotels by name or address"),
+                    placeholder = "Search hotels by name or address"
+                )
+                if (hotels.isEmpty()) {
+                    Text(
+                        if (searchQuery.isBlank()) "No hotels are open right now." else "No hotels match your search.",
+                        modifier = Modifier.cardSurface().mutedText()
+                    )
                 }
                 hotels.forEach { hotel ->
-                    Div(attrs = Modifier.classNames("card", "stack").toAttrs()) {
+                    Column(
+                        modifier = Modifier.cardSurface().width(100.percent),
+                        verticalArrangement = Arrangement.spacedBy(8.px)
+                    ) {
                         hotel.imageUrl?.takeIf { it.isNotBlank() }?.let { imageUrl ->
-                            Img(src = imageUrl, alt = "${hotel.name} hotel image", attrs = Modifier.classNames("hotel-image").toAttrs())
+                            Box(
+                                modifier = Modifier
+                                    .width(100.percent)
+                                    .height(220.px)
+                                    .borderRadius(10.px)
+                                    .menuImage(imageUrl)
+                                    .attr("role", "img")
+                                    .attr("aria-label", "${hotel.name} hotel image")
+                            ) {}
                         }
-                        Div(attrs = Modifier.classNames("row").toAttrs()) {
-                            H3 { HighlightMatches(hotel.name, searchQuery) }
-                            Span(attrs = Modifier.classNames("badge").toAttrs()) { Text("Open") }
+                        Row(
+                            modifier = Modifier.width(100.percent),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.headingSurface(3)) {
+                                HighlightMatches(hotel.name, searchQuery)
+                            }
+                            Text("Open", modifier = Modifier.badgeSurface())
                         }
-                        P(attrs = Modifier.classNames("muted").toAttrs()) { HighlightMatches(hotel.address, searchQuery) }
-                        hotel.description?.takeIf { it.isNotBlank() }?.let { P(attrs = Modifier.classNames("muted").toAttrs()) { Text(it) } }
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (busy || (pendingKey != null && cartHotelId != hotel.id)) disabled()
-                            onClick {
+                        Column(modifier = Modifier.mutedText()) {
+                            HighlightMatches(hotel.address, searchQuery)
+                        }
+                        hotel.description?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, modifier = Modifier.mutedText())
+                        }
+                        Button(
+                            onClick = {
                                 busy = true
                                 scope.launch {
                                     showError {
@@ -243,86 +587,163 @@ fun HomePage() {
                                     }
                                     busy = false
                                 }
-                            }
-                        }) { Text("View menu") }
+                            },
+                            modifier = Modifier.buttonSurface(secondary = true),
+                            enabled = !busy && (pendingKey == null || cartHotelId == hotel.id)
+                        ) { Text("View menu") }
                     }
                 }
 
-                Div(attrs = Modifier.classNames("row").toAttrs()) {
-                    Button(attrs = {
-                        classes("button", "secondary")
-                        if (page <= 1 || busy) disabled()
-                        onClick { busy = true; scope.launch { showError { loadHotels(client, page - 1, searchQuery) }; busy = false } }
-                    }) { Text("Previous") }
-                    Span(attrs = Modifier.classNames("muted").toAttrs()) { Text("Page $page") }
-                    Button(attrs = {
-                        classes("button", "secondary")
-                        if (page * 20 >= total || busy) disabled()
-                        onClick { busy = true; scope.launch { showError { loadHotels(client, page + 1, searchQuery) }; busy = false } }
-                    }) { Text("Next") }
+                Row(
+                    modifier = Modifier
+                        .width(100.percent)
+                        .styleModifier { marginTop(12.px) },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                showError { loadHotels(client, page - 1, searchQuery) }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.buttonSurface(secondary = true),
+                        enabled = page > 1 && !busy
+                    ) { Text("Previous") }
+                    Text("Page $page", modifier = Modifier.mutedText())
+                    Button(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                showError { loadHotels(client, page + 1, searchQuery) }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.buttonSurface(secondary = true),
+                        enabled = page * 20 < total && !busy
+                    ) { Text("Next") }
                 }
             } else {
-                Button(attrs = {
-                    classes("button", "secondary")
-                    if (busy || submittingOrder) disabled()
-                    onClick { requestLeave() }
-                }) { Text("← All hotels") }
-                Div(attrs = Modifier.classNames("section-title").toAttrs()) { H2 { Text("Menu") } }
-                if (menu.isEmpty()) P(attrs = Modifier.classNames("card", "muted").toAttrs()) { Text("No items are available right now.") }
+                Button(
+                    onClick = { requestLeave() },
+                    modifier = Modifier.buttonSurface(secondary = true),
+                    enabled = !busy && !submittingOrder
+                ) { Text("← All hotels") }
+                Row(
+                    modifier = Modifier.sectionTitle(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) { Heading("Menu", level = 2) }
+                if (menu.isEmpty()) {
+                    Text("No items are available right now.", modifier = Modifier.cardSurface().mutedText())
+                }
                 menu.forEach { item ->
                     val quantity = quantities[item.id] ?: 0
-                    Div(attrs = Modifier.classNames("card", "menu-item-row").toAttrs()) {
+                    Row(
+                        modifier = Modifier.cardSurface().width(100.percent),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FoodItemThumbnail(imageUrl = item.imageUrl, name = item.name)
-                        Div(attrs = Modifier.classNames("menu-item-info").toAttrs()) {
-                            H3 { Text(item.name) }
-                            item.description?.takeIf { it.isNotBlank() }?.let { P(attrs = Modifier.classNames("muted").toAttrs()) { Text(it) } }
-                            Span(attrs = Modifier.classNames("price").toAttrs()) { Text("₹${item.price}") }
+                        Column(
+                            modifier = Modifier
+                                .styleModifier {
+                                    flexGrow(1)
+                                    minWidth(0.px)
+                                    padding(8.px)
+                                },
+                            verticalArrangement = Arrangement.spacedBy(4.px)
+                        ) {
+                            Heading(item.name, level = 3)
+                            item.description?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, modifier = Modifier.mutedText())
+                            }
+                            Text("₹${item.price}", modifier = Modifier.priceText())
                         }
                         if (!item.available) {
-                            Span(attrs = Modifier.classNames("unavailable").toAttrs()) { Text("Unavailable") }
+                            Text(
+                                "Unavailable",
+                                modifier = Modifier
+                                    .color(Color.rgb(146, 62, 46))
+                                    .fontSize(0.8.cssRem)
+                                    .fontWeight(FontWeight.SemiBold)
+                            )
                         } else {
-                            Div(attrs = Modifier.classNames("counter").toAttrs()) {
-                                Button(attrs = {
-                                    classes("button", "secondary")
-                                    if (quantity == 0 || busy || pendingKey != null) disabled()
-                                    onClick { quantities = quantities + (item.id to quantity - 1) }
-                                }) { Text("−") }
-                                Span { Text("$quantity") }
-                                Button(attrs = {
-                                    classes("button", "secondary")
-                                    if (busy || pendingKey != null || quantity >= minOf(item.quantityAvailable ?: 20, 20) ||
-                                        (quantity == 0 && quantities.count { it.value > 0 } >= 30)) disabled()
-                                    onClick { quantities = quantities + (item.id to quantity + 1) }
-                                }) { Text("+") }
+                            Row(
+                                modifier = Modifier.whiteSpace(WhiteSpace.NoWrap),
+                                horizontalArrangement = Arrangement.spacedBy(10.px),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { quantities = quantities + (item.id to quantity - 1) },
+                                    modifier = Modifier
+                                        .buttonSurface(secondary = true)
+                                        .width(34.px)
+                                        .height(34.px)
+                                        .padding(0.px),
+                                    enabled = quantity > 0 && !busy && pendingKey == null
+                                ) { Text("−") }
+                                Text("$quantity")
+                                Button(
+                                    onClick = { quantities = quantities + (item.id to quantity + 1) },
+                                    modifier = Modifier
+                                        .buttonSurface(secondary = true)
+                                        .width(34.px)
+                                        .height(34.px)
+                                        .padding(0.px),
+                                    enabled = !busy && pendingKey == null &&
+                                        quantity < minOf(item.quantityAvailable ?: 20, 20) &&
+                                        (quantity > 0 || quantities.count { it.value > 0 } < 30)
+                                ) { Text("+") }
                             }
                         }
                     }
                 }
 
                 if (selectedOrderLines.isNotEmpty()) {
-                    Div(attrs = Modifier.classNames("card", "stack").toAttrs()) {
-                        H3 { Text("Your order") }
-                        P(attrs = Modifier.classNames("muted").toAttrs()) { Text("${selectedOrderLines.sumOf { it.quantity }} items · Pay at pickup") }
-                        P(attrs = Modifier.classNames("price").toAttrs()) { Text("Estimated total: ₹${estimatedTotal(menu, quantities)}") }
-                        TextInput(attrs = {
-                            attr("placeholder", "Note for the hotel (optional)")
-                            attr("aria-label", "Note for the hotel")
-                            value(note)
-                            attr("maxlength", "255")
-                            if (busy || pendingKey != null) disabled()
-                            onInput { note = it.value }
-                        })
-                        Small { Text("The hotel confirms availability and the final total when you place the order.") }
-                        if (pendingKey != null) Small { Text("The result is uncertain. Retry this same order; do not create a new order.") }
-                        Button(attrs = {
-                            classes("button", "wide")
-                            if (busy || submittingOrder) disabled()
-                            onClick {
+                    Column(
+                        modifier = Modifier.cardSurface().width(100.percent),
+                        verticalArrangement = Arrangement.spacedBy(8.px)
+                    ) {
+                        Heading("Your order", level = 3)
+                        Text(
+                            "${selectedOrderLines.sumOf { it.quantity }} items · Pay at pickup",
+                            modifier = Modifier.mutedText()
+                        )
+                        Text(
+                            "Estimated total: ₹${estimatedTotal(menu, quantities)}",
+                            modifier = Modifier.priceText()
+                        )
+                        TextInput(
+                            text = note,
+                            onTextChange = { note = it },
+                            modifier = Modifier.inputSurface()
+                                .attr("aria-label", "Note for the hotel")
+                                .attr("maxlength", "255"),
+                            placeholder = "Note for the hotel (optional)",
+                            enabled = !busy && pendingKey == null
+                        )
+                        Text(
+                            "The hotel confirms availability and the final total when you place the order.",
+                            modifier = Modifier.mutedText().fontSize(0.8.cssRem)
+                        )
+                        if (pendingKey != null) {
+                            Text(
+                                "The result is uncertain. Retry this same order; do not create a new order.",
+                                modifier = Modifier.mutedText().fontSize(0.8.cssRem)
+                            )
+                        }
+                        Button(
+                            onClick = {
                                 if (!submittingOrder && countdownSeconds == null) {
                                     countdownSeconds = 2
                                 }
-                            }
-                        }) { Text(if (pendingKey == null) "Place order" else "Retry order") }
+                            },
+                            modifier = Modifier.buttonSurface(wide = true),
+                            enabled = !busy && !submittingOrder
+                        ) { Text(if (pendingKey == null) "Place order" else "Retry order") }
                     }
                 }
             }
@@ -330,66 +751,145 @@ fun HomePage() {
         }
 
         if (showLeaveConfirmation) {
-            Div(attrs = Modifier.classNames("dialog-backdrop").attr("role", "presentation").toAttrs()) {
-                Div(attrs = {
-                    classes("confirmation-dialog")
-                    attr("role", "dialog")
-                    attr("aria-modal", "true")
-                    attr("aria-labelledby", "leave-dialog-title")
-                }) {
-                    H2(attrs = { attr("id", "leave-dialog-title") }) { Text("Leave This Page?") }
-                    P { Text("Are you sure you want to leave this page? Your current cart and order progress may be affected.") }
-                    Div(attrs = Modifier.classNames("dialog-actions").toAttrs()) {
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            onClick { showLeaveConfirmation = false }
-                        }) { Text("Stay") }
-                        Button(attrs = {
-                            classes("button", "danger")
-                            onClick {
+            Column(
+                modifier = Modifier
+                    .width(100.vw)
+                    .height(100.vh)
+                    .styleModifier {
+                        position(Position.Fixed)
+                        top(0.px)
+                        left(0.px)
+                        property("z-index", StylePropertyValue("1000"))
+                        backgroundColor(Color.rgba(20, 34, 29, 0.8f))
+                        padding(18.px)
+                        boxSizing("border-box")
+                    }
+                    .attr("role", "presentation"),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(100.percent)
+                        .maxWidth(440.px)
+                        .maxHeight(90.vh)
+                        .styleModifier { overflowY("auto") }
+                        .backgroundColor(Colors.White)
+                        .borderRadius(18.px)
+                        .padding(22.px)
+                        .attr("role", "dialog")
+                        .attr("aria-modal", "true")
+                        .attr("aria-labelledby", "leave-dialog-title"),
+                    verticalArrangement = Arrangement.spacedBy(14.px)
+                ) {
+                    Heading("Leave This Page?", level = 2, modifier = Modifier.attr("id", "leave-dialog-title"))
+                    Text(
+                        "Are you sure you want to leave this page? Your current cart and order progress may be affected.",
+                        modifier = Modifier.mutedText()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .width(100.percent)
+                            .styleModifier {
+                                gap(10.px)
+                                property("flex-wrap", StylePropertyValue("wrap"))
+                            },
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = { showLeaveConfirmation = false },
+                            modifier = Modifier.buttonSurface(secondary = true)
+                        ) { Text("Stay") }
+                        Button(
+                            onClick = {
                                 showLeaveConfirmation = false
                                 selected = null
                                 if (pendingKey == null) notice = null
                                 leaveOrderingHistoryEntry()
-                            }
-                        }) { Text("Leave") }
+                            },
+                            modifier = Modifier.buttonSurface(danger = true)
+                        ) { Text("Leave") }
                     }
                 }
             }
         }
 
         if (countdownSeconds != null) {
-            Div(attrs = Modifier.classNames("dialog-backdrop").attr("role", "presentation").toAttrs()) {
-                Div(attrs = {
-                    classes("confirmation-dialog")
-                    attr("role", "dialog")
-                    attr("aria-modal", "true")
-                    attr("aria-labelledby", "order-confirm-title")
-                }) {
-                    H2(attrs = { attr("id", "order-confirm-title") }) { Text("Confirm Your Order") }
-                    P { Text("Review your order before placing it.") }
-                    Div(attrs = Modifier.classNames("order-summary").toAttrs()) {
-                        P { Text("Hotel: ${selected?.name.orEmpty()}") }
+            Column(
+                modifier = Modifier
+                    .width(100.vw)
+                    .height(100.vh)
+                    .styleModifier {
+                        position(Position.Fixed)
+                        top(0.px)
+                        left(0.px)
+                        property("z-index", StylePropertyValue("1000"))
+                        backgroundColor(Color.rgba(20, 34, 29, 0.8f))
+                        padding(18.px)
+                        boxSizing("border-box")
+                    }
+                    .attr("role", "presentation"),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(100.percent)
+                        .maxWidth(440.px)
+                        .maxHeight(90.vh)
+                        .styleModifier { overflowY("auto") }
+                        .backgroundColor(Colors.White)
+                        .borderRadius(18.px)
+                        .padding(22.px)
+                        .attr("role", "dialog")
+                        .attr("aria-modal", "true")
+                        .attr("aria-labelledby", "order-confirm-title"),
+                    verticalArrangement = Arrangement.spacedBy(14.px)
+                ) {
+                    Heading("Confirm Your Order", level = 2, modifier = Modifier.attr("id", "order-confirm-title"))
+                    Text("Review your order before placing it.", modifier = Modifier.mutedText())
+                    Column(
+                        modifier = Modifier
+                            .width(100.percent)
+                            .backgroundColor(Color.rgb(247, 246, 242))
+                            .borderRadius(12.px)
+                            .padding(14.px),
+                        verticalArrangement = Arrangement.spacedBy(8.px)
+                    ) {
+                        Text("Hotel: ${selected?.name.orEmpty()}", modifier = Modifier.blockText())
                         selectedOrderLines.forEach { line ->
                             val itemName = menu.firstOrNull { it.id == line.foodItemId }?.name ?: "Food item"
-                            P { Text("$itemName × ${line.quantity}") }
+                            Text("$itemName × ${line.quantity}", modifier = Modifier.blockText())
                         }
-                        P(attrs = Modifier.classNames("price").toAttrs()) {
-                            Text("Total Amount: ₹${estimatedTotal(menu, quantities)}")
-                        }
+                        Text(
+                            "Total Amount: ₹${estimatedTotal(menu, quantities)}",
+                            modifier = Modifier.priceText()
+                        )
                     }
-                    Div(attrs = Modifier.classNames("dialog-actions", "order-dialog-actions").toAttrs()) {
-                        Button(attrs = {
-                            classes("button", "secondary")
-                            if (submittingOrder) disabled()
-                            onClick {
+                    Row(
+                        modifier = Modifier
+                            .width(100.percent)
+                            .styleModifier {
+                                gap(10.px)
+                                property("flex-wrap", StylePropertyValue("nowrap"))
+                            },
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = {
                                 if (!submittingOrder) countdownSeconds = null
-                            }
-                        }) { Text("Review Cart") }
-                        Button(attrs = {
-                            classes("button")
-                            if (countdownSeconds != 0 || submittingOrder) disabled()
-                            onClick {
+                            },
+                            modifier = Modifier.buttonSurface(secondary = true)
+                                .styleModifier {
+                                    flexGrow(1)
+                                    minWidth(0.px)
+                                    fontSize(0.9.cssRem)
+                                    whiteSpace(WhiteSpace.NoWrap)
+                                },
+                            enabled = !submittingOrder
+                        ) { Text("Review Cart") }
+                        Button(
+                            onClick = {
                                 val orderHotel = selected
                                 val orderClient = api
                                 if (countdownSeconds == 0 && !submittingOrder && orderHotel != null && orderClient != null) {
@@ -427,10 +927,17 @@ fun HomePage() {
                                         }
                                     }
                                 }
-                            }
-                        }) {
+                            },
+                            modifier = Modifier.buttonSurface()
+                                .styleModifier {
+                                    flexGrow(1)
+                                    minWidth(0.px)
+                                    fontSize(0.9.cssRem)
+                                    whiteSpace(WhiteSpace.NoWrap)
+                                },
+                            enabled = countdownSeconds == 0 && !submittingOrder
+                        ) {
                             if (submittingOrder) {
-                                Span(attrs = { classes("loading-indicator"); attr("aria-hidden", "true") })
                                 Text("Placing order…")
                             } else if (countdownSeconds != null && countdownSeconds!! > 0) {
                                 Text("Place Order (${countdownSeconds}s)")
@@ -442,5 +949,5 @@ fun HomePage() {
                 }
             }
         }
-    }
 }
+    }

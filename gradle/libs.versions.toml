@@ -100,6 +100,7 @@ wrappers-browser = { module = "org.jetbrains.kotlin-wrappers:kotlin-browser", ve
 kobweb-core = { module = "com.varabyte.kobweb:kobweb-core", version.ref = "kobweb" }
 kobweb-silk = { module = "com.varabyte.kobweb:silk-widgets", version.ref = "kobweb" }
 kobweb-silkFoundation = { module = "com.varabyte.kobweb:silk-foundation", version.ref = "kobweb" }
+kobweb-silkApp = { module = "com.varabyte.kobweb:kobweb-silk", version.ref = "kobweb" }
 compose-html-core = { module = "org.jetbrains.compose.html:html-core", version.ref = "compose-html" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebaseAdmin" }
