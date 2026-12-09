@@ -1,20 +1,24 @@
 package dev.livin.nammaoorufood
 
-import dev.livin.nammaoorufood.auth.ExposedSessionRepository
+import dev.livin.nammaoorufood.auth.SessionRepository
 import dev.livin.nammaoorufood.config.AppConfig
+import dev.livin.nammaoorufood.database.AuthSessionEntity
 import dev.livin.nammaoorufood.database.Database
-import dev.livin.nammaoorufood.database.DatabaseFactory
-import dev.livin.nammaoorufood.database.AuthSessionsTable
-import dev.livin.nammaoorufood.database.FoodItemsTable
-import dev.livin.nammaoorufood.database.HotelOperatingHoursTable
-import dev.livin.nammaoorufood.database.HotelsTable
-import dev.livin.nammaoorufood.database.MenuCategoriesTable
-import dev.livin.nammaoorufood.database.NotificationsTable
-import dev.livin.nammaoorufood.database.OrderItemsTable
-import dev.livin.nammaoorufood.database.OrdersTable
-import dev.livin.nammaoorufood.database.UsersTable
+import dev.livin.nammaoorufood.database.CustomerPushTokenEntity
+import dev.livin.nammaoorufood.database.FoodItemEntity
+import dev.livin.nammaoorufood.database.HotelEntity
+import dev.livin.nammaoorufood.database.HotelOperatingHourEntity
+import dev.livin.nammaoorufood.database.MenuCategoryEntity
+import dev.livin.nammaoorufood.database.NotificationEntity
+import dev.livin.nammaoorufood.database.OrderEntity
+import dev.livin.nammaoorufood.database.OrderItemEntity
+import dev.livin.nammaoorufood.database.OwnerPushTokenEntity
+import dev.livin.nammaoorufood.database.TelegramBotStateEntity
+import dev.livin.nammaoorufood.database.TelegramIdentityEntity
+import dev.livin.nammaoorufood.database.TelegramOutboxEntity
+import dev.livin.nammaoorufood.database.UserEntity
 import dev.livin.nammaoorufood.maintenance.RetentionService
-import dev.livin.nammaoorufood.notification.ExposedNotificationRepository
+import dev.livin.nammaoorufood.notification.NotificationRepository
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -23,6 +27,9 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import javax.sql.DataSource
+import jakarta.persistence.Table
+import org.springframework.context.ConfigurableApplicationContext
 import kotlin.test.*
 
 class Phase9Test {
@@ -44,17 +51,21 @@ class Phase9Test {
         }
     }
 
-    @Test fun exposedMappingsCoverTheExistingMigrationTables() {
+    @Test fun jpaEntitiesMapTheExistingMigrationTables() {
         val mappedTables = listOf(
-            UsersTable, AuthSessionsTable, HotelsTable, HotelOperatingHoursTable, MenuCategoriesTable,
-            FoodItemsTable, OrdersTable, OrderItemsTable, NotificationsTable,
+            UserEntity::class.java, TelegramIdentityEntity::class.java, AuthSessionEntity::class.java,
+            HotelEntity::class.java, HotelOperatingHourEntity::class.java, MenuCategoryEntity::class.java,
+            FoodItemEntity::class.java, OrderEntity::class.java, OrderItemEntity::class.java,
+            NotificationEntity::class.java, TelegramBotStateEntity::class.java, TelegramOutboxEntity::class.java,
+            OwnerPushTokenEntity::class.java, CustomerPushTokenEntity::class.java,
         )
         assertEquals(
             setOf(
-                "users", "auth_sessions", "hotels", "hotel_operating_hours", "menu_categories", "food_items",
-                "orders", "order_items", "notifications",
+                "users", "telegram_identities", "auth_sessions", "hotels", "hotel_operating_hours",
+                "menu_categories", "food_items", "orders", "order_items", "notifications",
+                "telegram_bot_state", "telegram_outbox", "owner_push_tokens", "customer_push_tokens",
             ),
-            mappedTables.map { it.tableName }.toSet(),
+            mappedTables.map { it.getAnnotation(Table::class.java).name }.toSet(),
         )
     }
 
@@ -78,31 +89,47 @@ class Phase9Test {
         assertFalse(client.get("/health").bodyAsText().contains("test"))
     }
 
-    @Test fun retentionDeletesOnlyOldInactiveSessionsAndOldNotifications() {
-        DatabaseFactory.migrate(testConfig.database)
-        val ds = DatabaseFactory.createDataSource(testConfig.database)
-        DatabaseFactory.validateConnection(ds)
-        val db = Database(ds)
-        val sessions = ExposedSessionRepository()
-        ds.connection.use { c ->
-            c.createStatement().use {
-                it.execute("DELETE FROM notifications"); it.execute("DELETE FROM auth_sessions"); it.execute("DELETE FROM users WHERE username LIKE 'ret_%'")
-                it.execute("INSERT INTO users (username, password_hash, role, display_name) VALUES ('ret_u', 'x', 'CUSTOMER', 'R')")
+    @Test fun retentionDeletesOnlyOldInactiveSessionsAndOldNotifications() = testApplication {
+        lateinit var springContext: ConfigurableApplicationContext
+        application { module(testConfig, testImageKit()) { springContext = it } }
+        client.get("/health")
+        val db = springContext.getBean(Database::class.java)
+        val sessions = springContext.getBean(SessionRepository::class.java)
+        val notifications = springContext.getBean(NotificationRepository::class.java)
+        val dataSource = springContext.getBean(DataSource::class.java)
+        dataSource.connection.use { c ->
+            c.createStatement().use { statement ->
+                statement.execute("DELETE FROM notifications")
+                statement.execute("DELETE FROM auth_sessions")
+                statement.execute("DELETE FROM users WHERE username LIKE 'ret_%'")
+                statement.execute("INSERT INTO users (username, password_hash, role, display_name) VALUES ('ret_u', 'x', 'CUSTOMER', 'R')")
             }
-            c.commit()
         }
         val now = Instant.now()
-        val userId = ds.connection.use { c -> c.createStatement().executeQuery("SELECT id FROM users WHERE username='ret_u'").use { it.next(); it.getLong(1) } }
-        db.transaction { conn ->
-            sessions.create(conn, userId, "a".repeat(64), now.minus(Duration.ofDays(30)))  // expired long ago
-            sessions.create(conn, userId, "b".repeat(64), now.plus(Duration.ofDays(5)))    // active
-            sessions.create(conn, userId, "c".repeat(64), now.minus(Duration.ofHours(1)))  // expired within grace
+        val userId = dataSource.connection.use { c ->
+            c.createStatement().executeQuery("SELECT id FROM users WHERE username='ret_u'").use { it.next(); it.getLong(1) }
         }
-        val result = RetentionService(db, sessions, ExposedNotificationRepository(), Clock.fixed(now, ZoneOffset.UTC)).runOnce()
-        assertEquals(1, result.sessionsDeleted)
-        val remaining = ds.connection.use { c -> c.createStatement().executeQuery("SELECT COUNT(*) FROM auth_sessions").use { it.next(); it.getInt(1) } }
-        assertEquals(2, remaining)
-        ds.connection.use { c -> c.createStatement().use { it.execute("DELETE FROM users WHERE username='ret_u'") }; c.commit() }
-        ds.close()
+        try {
+            db.transaction { entityManager ->
+                sessions.create(entityManager, userId, "a".repeat(64), now.minus(Duration.ofDays(30)))
+                sessions.create(entityManager, userId, "b".repeat(64), now.plus(Duration.ofDays(5)))
+                sessions.create(entityManager, userId, "c".repeat(64), now.minus(Duration.ofHours(1)))
+            }
+            val result = RetentionService(
+                db,
+                sessions,
+                notifications,
+                Clock.fixed(now, ZoneOffset.UTC),
+            ).runOnce()
+            assertEquals(1, result.sessionsDeleted)
+            val remaining = dataSource.connection.use { c ->
+                c.createStatement().executeQuery("SELECT COUNT(*) FROM auth_sessions").use { it.next(); it.getInt(1) }
+            }
+            assertEquals(2, remaining)
+        } finally {
+            dataSource.connection.use { c ->
+                c.createStatement().use { it.execute("DELETE FROM users WHERE username='ret_u'") }
+            }
+        }
     }
 }

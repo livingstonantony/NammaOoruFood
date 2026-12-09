@@ -2,6 +2,7 @@ package dev.livin.nammaoorufood.telegram
 
 import dev.livin.nammaoorufood.auth.AuthService
 import dev.livin.nammaoorufood.database.Database
+import dev.livin.nammaoorufood.database.TelegramOutboxEntity
 import dev.livin.nammaoorufood.order.OrderService
 import dev.livin.nammaoorufood.plugins.ConflictException
 import dev.livin.nammaoorufood.plugins.NotFoundException
@@ -16,7 +17,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.sql.Connection
+import jakarta.persistence.EntityManager
 import java.time.Duration
 import java.util.UUID
 
@@ -151,23 +152,21 @@ class TelegramBot(
             transport.setCommands()
             commandsRegistered = true
         }
-        val offset = db.transaction { conn ->
-            conn.prepareStatement(
+        val offset = db.transaction { entityManager ->
+            entityManager.createNativeQuery(
                 "UPDATE telegram_bot_state SET next_offset = NULL, last_update_at = NULL WHERE id = 1 AND last_update_at < UTC_TIMESTAMP(3) - INTERVAL 6 DAY",
-            ).use { it.executeUpdate() }
-            conn.prepareStatement(
-                "SELECT next_offset FROM telegram_bot_state WHERE id = 1",
-            ).use { it.executeQuery().use { result -> check(result.next()); result.getLong(1).let { value -> if (result.wasNull()) null else value } } }
+            ).executeUpdate()
+            entityManager.createNativeQuery("SELECT next_offset FROM telegram_bot_state WHERE id = 1")
+                .resultList.firstOrNull()?.let { (it as Number).toLong() }
         }
         for (update in transport.updates(offset)) process(update)
     }
 
     fun process(update: TelegramUpdate) {
         var changedOrder: Pair<Long, Long>? = null
-        db.transaction { conn ->
-            val current = conn.prepareStatement("SELECT next_offset FROM telegram_bot_state WHERE id = 1 FOR UPDATE").use {
-                it.executeQuery().use { result -> check(result.next()); result.getLong(1).let { value -> if (result.wasNull()) null else value } }
-            }
+        db.transaction { entityManager ->
+            val current = entityManager.createNativeQuery("SELECT next_offset FROM telegram_bot_state WHERE id = 1 FOR UPDATE")
+                .resultList.firstOrNull()?.let { (it as Number).toLong() }
             // A repeated update after a successful transaction must not repeat its action.
             if (current != null && update.update_id < current) return@transaction
             val message = update.message
@@ -177,16 +176,14 @@ class TelegramBot(
                 if (name.isNotEmpty()) {
                     val identity = VerifiedTelegramUser(sender.id, name, sender.username?.take(255))
                     val user = try {
-                        auth.resolveTelegramCustomer(conn, identity)
+                        auth.resolveTelegramCustomer(entityManager, identity)
                     } catch (_: UnauthorizedException) {
                         null
                     }
                     if (user != null) {
-                        conn.prepareStatement("UPDATE telegram_identities SET private_chat_id = ? WHERE telegram_user_id = ?").use {
-                            it.setLong(1, message.chat.id)
-                            it.setLong(2, sender.id)
-                            it.executeUpdate()
-                        }
+                        entityManager.createNativeQuery(
+                            "UPDATE telegram_identities SET private_chat_id = :chatId WHERE telegram_user_id = :telegramId",
+                        ).setParameter("chatId", message.chat.id).setParameter("telegramId", sender.id).executeUpdate()
                         val text = message.text.orEmpty().trim()
                         val command = text.substringBefore(' ').substringBefore('@')
                         val responses = when (command) {
@@ -196,7 +193,7 @@ class TelegramBot(
                                 "Welcome to Namma Ooru Food. Open the Mini App to order. Use /orders to view active orders and /cancel ORDER_ID to cancel a placed order."
                             })
                             "/orders" -> {
-                                val active = orders.activeCustomerOrderDetails(conn, user.id)
+                                val active = orders.activeCustomerOrderDetails(entityManager, user.id)
                                 if (active.isEmpty()) listOf("You have no active orders.") else buildList {
                                     active.take(20).forEach {
                                         add(TelegramOutbox.orderMessage(it, html = false))
@@ -207,7 +204,7 @@ class TelegramBot(
                             "/cancel" -> {
                                 val id = text.substringAfter(' ', "").trim().toLongOrNull()
                                 if (id == null || id <= 0) listOf("Use /cancel ORDER_ID.") else try {
-                                    val result = orders.cancelCustomerOrder(conn, user.id, id)
+                                    val result = orders.cancelCustomerOrder(entityManager, user.id, id)
                                     changedOrder = result.id to result.hotelId
                                     listOf("Order #$id cancelled.")
                                 } catch (_: NotFoundException) {
@@ -219,7 +216,7 @@ class TelegramBot(
                             else -> listOf("Use /orders to view active orders, /cancel ORDER_ID to cancel a placed order, or open the Mini App to order.")
                         }
                         TelegramOutbox.replies(
-                            conn,
+                            entityManager,
                             user.id,
                             update.update_id,
                             responses,
@@ -228,10 +225,9 @@ class TelegramBot(
                     }
                 }
             }
-            conn.prepareStatement("UPDATE telegram_bot_state SET next_offset = ?, last_update_at = UTC_TIMESTAMP(3) WHERE id = 1").use {
-                it.setLong(1, Math.addExact(update.update_id, 1))
-                it.executeUpdate()
-            }
+            entityManager.createNativeQuery(
+                "UPDATE telegram_bot_state SET next_offset = :nextOffset, last_update_at = UTC_TIMESTAMP(3) WHERE id = 1",
+            ).setParameter("nextOffset", Math.addExact(update.update_id, 1)).executeUpdate()
         }
         changedOrder?.let { (orderId, hotelId) ->
             ServerEventBus.broadcast("ORDER_UPDATED", orderId)
@@ -251,7 +247,7 @@ class TelegramBot(
     )
 
     fun deliverOnce(): Boolean {
-        val delivery = db.transaction { conn -> claim(conn) } ?: return false
+        val delivery = db.transaction { entityManager -> claim(entityManager) } ?: return false
         try {
             transport.send(
                 delivery.chatId,
@@ -259,30 +255,28 @@ class TelegramBot(
                 miniAppUrl.takeIf { delivery.openMiniApp },
                 "HTML".takeIf { delivery.html },
             )
-            db.transaction { conn -> finish(conn, delivery, "sent_at = UTC_TIMESTAMP(3)") }
+            db.transaction { entityManager -> finish(entityManager, delivery, "sent_at = UTC_TIMESTAMP(3)") }
         } catch (e: TelegramApiException) {
             val permanent = e.code in 400..499 && e.code != 429 && e.code != 408
-            db.transaction { conn ->
+            db.transaction { entityManager ->
                 if (permanent) {
-                    finish(conn, delivery, "failed_at = UTC_TIMESTAMP(3)")
+                    finish(entityManager, delivery, "failed_at = UTC_TIMESTAMP(3)")
                     if (e.code == 403) {
-                        conn.prepareStatement("UPDATE telegram_identities SET private_chat_id = NULL WHERE user_id = ? AND private_chat_id = ?").use {
-                            it.setLong(1, delivery.userId)
-                            it.setLong(2, delivery.chatId)
-                            it.executeUpdate()
-                        }
+                        entityManager.createNativeQuery(
+                            "UPDATE telegram_identities SET private_chat_id = NULL WHERE user_id = :userId AND private_chat_id = :chatId",
+                        ).setParameter("userId", delivery.userId).setParameter("chatId", delivery.chatId).executeUpdate()
                     }
-                } else retry(conn, delivery, e.retryAfter)
+                } else retry(entityManager, delivery, e.retryAfter)
             }
             log.warn("Telegram message delivery failed with API status {}", e.code)
         } catch (e: java.io.IOException) {
-            db.transaction { conn -> retry(conn, delivery, null) }
+            db.transaction { entityManager -> retry(entityManager, delivery, null) }
             log.warn("Telegram message delivery failed: {}", e.javaClass.simpleName)
         }
         return true
     }
 
-    private fun claim(conn: Connection): Delivery? {
+    private fun claim(entityManager: EntityManager): Delivery? {
         val sql = """SELECT o.id, o.user_id, t.private_chat_id, o.message, o.attempts, o.open_mini_app,
                 o.order_status IS NOT NULL
             FROM telegram_outbox o
@@ -295,39 +289,42 @@ class TelegramBot(
                   AND earlier.id < o.id AND earlier.sent_at IS NULL AND earlier.failed_at IS NULL)
             ORDER BY o.id LIMIT 1 FOR UPDATE SKIP LOCKED"""
         val lease = UUID.randomUUID().toString()
-        val delivery = conn.prepareStatement(sql).use { stmt ->
-            stmt.executeQuery().use { rs ->
-                if (!rs.next()) null else Delivery(
-                    rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4),
-                    rs.getInt(5), lease, rs.getBoolean(6), rs.getBoolean(7),
-                )
-            }
-        } ?: return null
-        conn.prepareStatement("UPDATE telegram_outbox SET lease_token = ?, lease_until = UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE WHERE id = ?").use {
-            it.setString(1, lease)
-            it.setLong(2, delivery.id)
-            it.executeUpdate()
-        }
+        val row = entityManager.createNativeQuery(sql).resultList.firstOrNull() as? Array<*> ?: return null
+        val delivery = Delivery(
+            (row[0] as Number).toLong(),
+            (row[1] as Number).toLong(),
+            (row[2] as Number).toLong(),
+            row[3] as String,
+            (row[4] as Number).toInt(),
+            lease,
+            booleanValue(row[5]),
+            booleanValue(row[6]),
+        )
+        entityManager.createNativeQuery(
+            "UPDATE telegram_outbox SET lease_token = :lease, lease_until = UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE WHERE id = :id",
+        ).setParameter("lease", lease).setParameter("id", delivery.id).executeUpdate()
         return delivery
     }
 
-    private fun finish(conn: Connection, delivery: Delivery, assignment: String) {
-        conn.prepareStatement("UPDATE telegram_outbox SET $assignment, lease_token = NULL, lease_until = NULL WHERE id = ? AND lease_token = ?").use {
-            it.setLong(1, delivery.id)
-            it.setString(2, delivery.lease)
-            it.executeUpdate()
-        }
+    private fun booleanValue(value: Any?): Boolean = when (value) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        else -> error("Unexpected boolean value in Telegram outbox row")
     }
 
-    private fun retry(conn: Connection, delivery: Delivery, retryAfter: Int?) {
+    private fun finish(entityManager: EntityManager, delivery: Delivery, assignment: String) {
+        entityManager.createNativeQuery(
+            "UPDATE telegram_outbox SET $assignment, lease_token = NULL, lease_until = NULL WHERE id = :id AND lease_token = :lease",
+        ).setParameter("id", delivery.id).setParameter("lease", delivery.lease).executeUpdate()
+    }
+
+    private fun retry(entityManager: EntityManager, delivery: Delivery, retryAfter: Int?) {
         val seconds = maxOf(retryAfter?.coerceIn(1, 86400) ?: 0, (1 shl delivery.attempts.coerceIn(0, 10)).coerceAtMost(900))
-        conn.prepareStatement(
-            "UPDATE telegram_outbox SET attempts = attempts + 1, next_attempt_at = TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)), lease_token = NULL, lease_until = NULL WHERE id = ? AND lease_token = ?",
-        ).use {
-            it.setInt(1, seconds)
-            it.setLong(2, delivery.id)
-            it.setString(3, delivery.lease)
-            it.executeUpdate()
-        }
+        entityManager.createNativeQuery(
+            "UPDATE telegram_outbox SET attempts = attempts + 1, next_attempt_at = TIMESTAMPADD(SECOND, :seconds, UTC_TIMESTAMP(3)), lease_token = NULL, lease_until = NULL WHERE id = :id AND lease_token = :lease",
+        ).setParameter("seconds", seconds)
+            .setParameter("id", delivery.id)
+            .setParameter("lease", delivery.lease)
+            .executeUpdate()
     }
 }

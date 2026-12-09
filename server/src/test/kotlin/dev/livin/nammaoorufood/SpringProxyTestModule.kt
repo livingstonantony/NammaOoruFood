@@ -34,7 +34,11 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.core.env.MapPropertySource
 
-internal fun Application.module(config: AppConfig, imageKitConfig: ImageKitConfig) {
+internal fun Application.module(
+    config: AppConfig,
+    imageKitConfig: ImageKitConfig,
+    onSpringContextStarted: (ConfigurableApplicationContext) -> Unit = {},
+) {
     val context = SpringApplicationBuilder(NammaOoruFoodApplication::class.java)
         .properties(
             mapOf(
@@ -53,6 +57,7 @@ internal fun Application.module(config: AppConfig, imageKitConfig: ImageKitConfi
             )
         })
         .run()
+    onSpringContextStarted(context)
     val port = (context as WebServerApplicationContext).webServer.port
     val proxy = HttpClient(CIO)
 

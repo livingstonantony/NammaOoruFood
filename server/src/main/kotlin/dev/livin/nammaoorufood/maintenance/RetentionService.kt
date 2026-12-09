@@ -3,6 +3,7 @@ package dev.livin.nammaoorufood.maintenance
 import dev.livin.nammaoorufood.auth.SessionRepository
 import dev.livin.nammaoorufood.database.Database
 import dev.livin.nammaoorufood.notification.NotificationRepository
+import jakarta.persistence.EntityManager
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDateTime
@@ -19,19 +20,15 @@ class RetentionService(
     private val sessionGrace: Duration = Duration.ofDays(7),
     private val notificationRetention: Duration = Duration.ofDays(90),
 ) {
-    fun runOnce(): RetentionResult = db.transaction { conn ->
+    fun runOnce(): RetentionResult = db.transaction { entityManager ->
         val now = clock.instant()
         val cutoff = LocalDateTime.ofInstant(now - notificationRetention, ZoneOffset.UTC)
-        conn.prepareStatement(
-            "DELETE FROM telegram_outbox WHERE (sent_at IS NOT NULL AND sent_at < ?) OR (failed_at IS NOT NULL AND failed_at < ?)",
-        ).use {
-            it.setObject(1, cutoff)
-            it.setObject(2, cutoff)
-            it.executeUpdate()
-        }
+        entityManager.createNativeQuery(
+            "DELETE FROM telegram_outbox WHERE (sent_at IS NOT NULL AND sent_at < :cutoff) OR (failed_at IS NOT NULL AND failed_at < :cutoff)",
+        ).setParameter("cutoff", cutoff).executeUpdate()
         RetentionResult(
-            sessions.deleteInactiveBefore(conn, now - sessionGrace),
-            notifications.deleteCreatedBefore(conn, now - notificationRetention),
+            sessions.deleteInactiveBefore(entityManager, now - sessionGrace),
+            notifications.deleteCreatedBefore(entityManager, now - notificationRetention),
         )
     }
 }

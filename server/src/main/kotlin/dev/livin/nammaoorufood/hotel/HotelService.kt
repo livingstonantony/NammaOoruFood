@@ -12,13 +12,13 @@ import dev.livin.nammaoorufood.user.UserDto
 import dev.livin.nammaoorufood.websocket.ServerEventBus
 import dev.livin.nammaoorufood.user.UserRepository
 import dev.livin.nammaoorufood.user.toDto
+import jakarta.persistence.EntityManager
 import java.math.BigDecimal
-import java.sql.Connection
-import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Clock
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeParseException
+import org.springframework.dao.DataIntegrityViolationException
 
 class HotelService(
     private val db: Database,
@@ -129,7 +129,7 @@ class HotelService(
             ownedHotel(conn, p, hotelId)
             try {
                 hotels.createCategory(conn, hotelId, name, req.sortOrder).toDto()
-            } catch (e: SQLIntegrityConstraintViolationException) {
+            } catch (e: DataIntegrityViolationException) {
                 throw ConflictException("Category already exists")
             }
         }
@@ -204,7 +204,7 @@ class HotelService(
         return db.transaction { conn ->
             try {
                 users.create(username, hash, Role.HOTEL_OWNER, displayName, req.phone?.trim()?.takeIf { it.isNotEmpty() }).toDto()
-            } catch (e: SQLIntegrityConstraintViolationException) {
+            } catch (e: DataIntegrityViolationException) {
                 throw ConflictException("Username is already taken")
             }
         }
@@ -221,21 +221,21 @@ class HotelService(
     }
 
     // Unapproved hotels are invisible (404) to everyone except their owner and admins.
-    private fun visibleHotel(conn: Connection, p: UserPrincipal, id: Long): Hotel {
+    private fun visibleHotel(conn: EntityManager, p: UserPrincipal, id: Long): Hotel {
         val hotel = hotels.findById(conn, id) ?: throw NotFoundException("Hotel not found")
         val privileged = p.role == Role.ADMIN || hotel.ownerId == p.userId
         if (hotel.approvalStatus != ApprovalStatus.APPROVED && !privileged) throw NotFoundException("Hotel not found")
         return hotel
     }
 
-    private fun ownedHotel(conn: Connection, p: UserPrincipal, id: Long): Hotel {
+    private fun ownedHotel(conn: EntityManager, p: UserPrincipal, id: Long): Hotel {
         requireRole(p, Role.HOTEL_OWNER)
         val hotel = hotels.findById(conn, id) ?: throw NotFoundException("Hotel not found")
         if (hotel.ownerId != p.userId) throw ForbiddenException()
         return hotel
     }
 
-    private fun checkCategory(conn: Connection, categoryId: Long?, hotelId: Long) {
+    private fun checkCategory(conn: EntityManager, categoryId: Long?, hotelId: Long) {
         if (categoryId != null && !hotels.categoryBelongsToHotel(conn, categoryId, hotelId)) {
             throw ValidationException("Category does not belong to this hotel")
         }

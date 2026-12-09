@@ -2,7 +2,12 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.kotlinSpring)
+    alias(libs.plugins.kotlinJpa)
     alias(libs.plugins.springBoot)
+}
+
+allOpen {
+    annotation("jakarta.persistence.Entity")
 }
 
 group = "dev.livin.nammaoorufood"
@@ -14,6 +19,7 @@ dependencies {
     implementation(libs.spring.boot.web)
     implementation(libs.spring.boot.security)
     implementation(libs.spring.boot.websocket)
+    implementation(libs.spring.boot.data.jpa)
     implementation(libs.spring.jdbc)
     implementation(libs.swagger.ui.webjar)
     implementation(libs.java.jwt)
@@ -25,9 +31,6 @@ dependencies {
     implementation(libs.hikari)
     implementation(libs.flyway.core)
     implementation(libs.flyway.mysql)
-    implementation(libs.exposed.core)
-    implementation(libs.exposed.jdbc)
-    implementation(libs.exposed.java.time)
     implementation(libs.kotlinx.coroutinesCore)
     implementation(libs.kotlinx.serializationJson)
     runtimeOnly(libs.mysql.connector)

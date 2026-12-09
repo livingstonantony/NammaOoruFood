@@ -10,10 +10,13 @@ import dev.livin.nammaoorufood.user.UserRepository
 import dev.livin.nammaoorufood.user.UserDto
 import dev.livin.nammaoorufood.user.toDto
 import kotlinx.serialization.Serializable
-import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Clock
 import dev.livin.nammaoorufood.telegram.VerifiedTelegramUser
-import java.sql.Connection
+import dev.livin.nammaoorufood.database.TelegramIdentityEntity
+import jakarta.persistence.EntityManager
+import jakarta.persistence.PersistenceException
+import org.springframework.dao.DataIntegrityViolationException
+import java.sql.SQLException
 
 @Serializable
 data class RegisterRequest(val username: String, val password: String, val displayName: String, val phone: String? = null)
@@ -55,7 +58,7 @@ class AuthService(
         return db.transaction { conn ->
             val user = try {
                 users.create(username, hash, role, displayName, phone)
-            } catch (e: SQLIntegrityConstraintViolationException) {
+            } catch (e: DataIntegrityViolationException) {
                 throw ConflictException("Username is already taken")
             }
             startSession(conn, user)
@@ -107,38 +110,35 @@ class AuthService(
         }
         return try {
             createOrFind()
-        } catch (e: SQLIntegrityConstraintViolationException) {
+        } catch (e: DataIntegrityViolationException) {
             createOrFind()
+        } catch (e: PersistenceException) {
+            if (e.isDuplicateKeyFailure()) createOrFind() else throw e
         }
     }
 
-    fun resolveTelegramCustomer(conn: Connection, identity: VerifiedTelegramUser): User {
-        val existingId = conn.prepareStatement("SELECT user_id FROM telegram_identities WHERE telegram_user_id = ?").use { statement ->
-            statement.setLong(1, identity.id)
-            statement.executeQuery().use { result -> if (result.next()) result.getLong(1) else null }
-        }
+    fun resolveTelegramCustomer(entityManager: EntityManager, identity: VerifiedTelegramUser): User {
+        val existingId = entityManager.createQuery(
+            "select t.userId from TelegramIdentityEntity t where t.telegramUserId = :telegramId",
+            Long::class.javaObjectType,
+        ).setParameter("telegramId", identity.id).resultList.firstOrNull()?.toLong()
         val userId = existingId ?: run {
-            val newUserId = conn.prepareStatement(
-                "INSERT INTO users (username, password_hash, role, display_name) VALUES (NULL, NULL, 'CUSTOMER', ?)",
-                java.sql.Statement.RETURN_GENERATED_KEYS,
-            ).use { statement ->
-                statement.setString(1, identity.displayName)
-                statement.executeUpdate()
-                statement.generatedKeys.use { keys -> check(keys.next()); keys.getLong(1) }
-            }
-            conn.prepareStatement("INSERT INTO telegram_identities (telegram_user_id, user_id, telegram_username) VALUES (?, ?, ?)").use { statement ->
-                statement.setLong(1, identity.id)
-                statement.setLong(2, newUserId)
-                statement.setString(3, identity.username)
-                statement.executeUpdate()
-            }
-            newUserId
+            val newUser = users.createTelegramCustomer(identity.displayName)
+            entityManager.persist(
+                TelegramIdentityEntity().apply {
+                    telegramUserId = identity.id
+                    userId = newUser.id
+                    telegramUsername = identity.username
+                },
+            )
+            entityManager.flush()
+            newUser.id
         }
         return users.findById(userId)?.takeIf { it.active && it.role == Role.CUSTOMER }
             ?: throw UnauthorizedException("Account unavailable")
     }
 
-    private fun startSession(conn: java.sql.Connection, user: User): AuthResponse {
+    private fun startSession(conn: EntityManager, user: User): AuthResponse {
         val now = clock.instant()
         val refresh = tokens.newRefreshToken()
         val sessionId = sessions.create(conn, user.id, tokens.hashRefreshToken(refresh), tokens.refreshExpiry(now))
@@ -151,6 +151,11 @@ class AuthService(
         expiresInSeconds = tokens.accessTokenTtlSeconds(),
         user = user.toDto(),
     )
+
+    private fun Throwable.isDuplicateKeyFailure(): Boolean =
+        generateSequence(this) { it.cause }
+            .filterIsInstance<SQLException>()
+            .any { it.errorCode == 1062 }
 
     private fun validateUsername(username: String) {
         if (!USERNAME.matches(username)) throw ValidationException("Username must be 3-50 characters: letters, digits, '.', '_' or '-'")

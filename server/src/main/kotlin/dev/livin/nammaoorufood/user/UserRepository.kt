@@ -1,12 +1,10 @@
 package dev.livin.nammaoorufood.user
 
-import dev.livin.nammaoorufood.database.UsersTable
-import org.jetbrains.exposed.exceptions.ExposedSQLException
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.update
-import java.sql.SQLIntegrityConstraintViolationException
+import dev.livin.nammaoorufood.database.UserEntity
+import dev.livin.nammaoorufood.database.UserJpaRepository
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import org.springframework.stereotype.Repository
 
 interface UserRepository {
     fun findByUsername(username: String): User?
@@ -14,48 +12,52 @@ interface UserRepository {
     fun create(username: String, passwordHash: String, role: Role, displayName: String, phone: String?): User
     fun updatePasswordHashByUsername(username: String, passwordHash: String): Boolean
     fun existsWithRole(role: Role): Boolean
+    fun createTelegramCustomer(displayName: String): User
 }
 
-class ExposedUserRepository : UserRepository {
+@Repository
+class JpaUserRepository(private val users: UserJpaRepository) : UserRepository {
     override fun findByUsername(username: String): User? =
-        UsersTable.selectAll().where { UsersTable.username eq username }.limit(1).singleOrNull()?.toUser()
+        users.findFirstByUsername(username)?.toUser()
 
     override fun findById(id: Long): User? =
-        UsersTable.selectAll().where { UsersTable.id eq id }.limit(1).singleOrNull()?.toUser()
+        users.findById(id).orElse(null)?.toUser()
 
     override fun create(username: String, passwordHash: String, role: Role, displayName: String, phone: String?): User {
-        val id = try {
-            UsersTable.insert {
-                it[UsersTable.username] = username
-                it[UsersTable.passwordHash] = passwordHash
-                it[UsersTable.role] = role
-                it[UsersTable.displayName] = displayName
-                it[UsersTable.phone] = phone
-            }[UsersTable.id]
-        } catch (failure: ExposedSQLException) {
-            val integrityFailure = generateSequence(failure.cause) { it.cause }
-                .filterIsInstance<SQLIntegrityConstraintViolationException>()
-                .firstOrNull()
-            if (integrityFailure != null) throw integrityFailure
-            throw failure
+        val entity = UserEntity().apply {
+            this.username = username
+            this.passwordHash = passwordHash
+            this.role = role
+            this.displayName = displayName
+            this.phone = phone
         }
-        return User(id, username, passwordHash, role, displayName, active = true)
+        return users.saveAndFlush(entity).toUser()
     }
 
-    override fun updatePasswordHashByUsername(username: String, passwordHash: String): Boolean =
-        UsersTable.update({ UsersTable.username eq username }) {
-            it[UsersTable.passwordHash] = passwordHash
-        } > 0
+    override fun updatePasswordHashByUsername(username: String, passwordHash: String): Boolean {
+        val entity = users.findFirstByUsername(username) ?: return false
+        entity.passwordHash = passwordHash
+        entity.updatedAt = LocalDateTime.now(ZoneOffset.UTC)
+        users.save(entity)
+        return true
+    }
 
-    override fun existsWithRole(role: Role): Boolean =
-        UsersTable.selectAll().where { UsersTable.role eq role }.limit(1).singleOrNull() != null
+    override fun existsWithRole(role: Role): Boolean = users.existsByRole(role)
 
-    private fun org.jetbrains.exposed.sql.ResultRow.toUser() = User(
-        id = this[UsersTable.id],
-        username = this[UsersTable.username],
-        passwordHash = this[UsersTable.passwordHash],
-        role = this[UsersTable.role],
-        displayName = this[UsersTable.displayName],
-        active = this[UsersTable.active],
+    override fun createTelegramCustomer(displayName: String): User {
+        val entity = UserEntity().apply {
+            this.displayName = displayName
+            role = Role.CUSTOMER
+        }
+        return users.saveAndFlush(entity).toUser()
+    }
+
+    private fun UserEntity.toUser() = User(
+        id = requireNotNull(id),
+        username = username,
+        passwordHash = passwordHash,
+        role = role,
+        displayName = displayName,
+        active = active,
     )
 }

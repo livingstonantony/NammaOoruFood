@@ -3,6 +3,7 @@ package dev.livin.nammaoorufood.notification
 import dev.livin.nammaoorufood.database.Database
 import dev.livin.nammaoorufood.plugins.NotFoundException
 import dev.livin.nammaoorufood.auth.UserPrincipal
+import jakarta.persistence.EntityManager
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping

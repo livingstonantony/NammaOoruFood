@@ -7,58 +7,52 @@ import com.google.firebase.messaging.MessagingErrorCode
 import com.google.firebase.messaging.MulticastMessage
 import com.google.firebase.messaging.Notification
 import dev.livin.nammaoorufood.auth.UserPrincipal
-import dev.livin.nammaoorufood.database.CustomerPushTokensTable
+import dev.livin.nammaoorufood.database.CustomerPushTokenEntity
+import dev.livin.nammaoorufood.database.CustomerPushTokenJpaRepository
 import dev.livin.nammaoorufood.database.Database
 import dev.livin.nammaoorufood.order.OrderStatus
 import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
+import jakarta.persistence.EntityManager
 import kotlinx.serialization.Serializable
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.deleteWhere
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.upsert
 import org.slf4j.Logger
-import java.sql.Connection
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import org.springframework.stereotype.Repository
 
 @Serializable
 data class CustomerPushTokenRequest(val token: String)
 
 interface CustomerPushTokenRepository {
-    fun register(conn: Connection, customerId: Long, token: String)
-    fun tokensForCustomer(conn: Connection, customerId: Long): List<String>
-    fun remove(conn: Connection, customerId: Long, tokens: Collection<String>)
+    fun register(entityManager: EntityManager, customerId: Long, token: String)
+    fun tokensForCustomer(entityManager: EntityManager, customerId: Long): List<String>
+    fun remove(entityManager: EntityManager, customerId: Long, tokens: Collection<String>)
 }
 
-class ExposedCustomerPushTokenRepository : CustomerPushTokenRepository {
-    override fun register(conn: Connection, customerId: Long, token: String) {
+@Repository
+class JpaCustomerPushTokenRepository(private val tokenRepository: CustomerPushTokenJpaRepository) : CustomerPushTokenRepository {
+    override fun register(entityManager: EntityManager, customerId: Long, token: String) {
         val now = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)
         val hash = pushTokenHash(token)
-        CustomerPushTokensTable.upsert {
-            it[CustomerPushTokensTable.tokenHash] = hash
-            it[CustomerPushTokensTable.customerId] = customerId
-            it[CustomerPushTokensTable.token] = token
-            it[createdAt] = now
-            it[updatedAt] = now
+        val entity = tokenRepository.findById(hash).orElseGet {
+            CustomerPushTokenEntity().apply { tokenHash = hash }
+        }.apply {
+            this.customerId = customerId
+            this.token = token
+            createdAt = now
+            updatedAt = now
         }
+        tokenRepository.save(entity)
     }
 
-    override fun tokensForCustomer(conn: Connection, customerId: Long): List<String> =
-        CustomerPushTokensTable.selectAll()
-            .where { CustomerPushTokensTable.customerId eq customerId }
-            .map { it[CustomerPushTokensTable.token] }
+    override fun tokensForCustomer(entityManager: EntityManager, customerId: Long): List<String> =
+        tokenRepository.findAllByCustomerId(customerId).map { it.token }
 
-    override fun remove(conn: Connection, customerId: Long, tokens: Collection<String>) {
-        val hashes = tokens.map(::pushTokenHash)
+    override fun remove(entityManager: EntityManager, customerId: Long, tokens: Collection<String>) {
+        val hashes = tokens.map(::pushTokenHash).toSet()
         if (hashes.isEmpty()) return
-        CustomerPushTokensTable.deleteWhere {
-            (CustomerPushTokensTable.customerId eq customerId) and
-                (CustomerPushTokensTable.tokenHash inList hashes)
-        }
+        tokenRepository.deleteAllByCustomerIdAndTokenHashIn(customerId, hashes)
     }
 }
 

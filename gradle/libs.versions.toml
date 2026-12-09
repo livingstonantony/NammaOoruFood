@@ -27,7 +27,6 @@ firebaseMessaging = "24.1.2"
 firebaseAdmin = "9.7.0"
 hikari = "7.1.0"
 flyway = "13.11.1"
-exposed = "0.61.0"
 mysql = "26.10.0"
 kotlinx-serialization = "1.9.0"
 koin = "4.1.0"
@@ -84,14 +83,12 @@ ktor-clientContentNegotiation = { module = "io.ktor:ktor-client-content-negotiat
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql", version.ref = "flyway" }
-exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
-exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
-exposed-java-time = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
 mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 kotlinx-serializationJson = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 spring-boot-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-security = { module = "org.springframework.boot:spring-boot-starter-security" }
 spring-boot-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
+spring-boot-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-jdbc = { module = "org.springframework:spring-jdbc" }
 swagger-ui-webjar = { module = "org.webjars:swagger-ui", version.ref = "swaggerUi" }
@@ -116,5 +113,6 @@ kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 springBoot = { id = "org.springframework.boot", version.ref = "springBoot" }
 kotlinSpring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+kotlinJpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
 kobweb-application = { id = "com.varabyte.kobweb.application", version.ref = "kobweb" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

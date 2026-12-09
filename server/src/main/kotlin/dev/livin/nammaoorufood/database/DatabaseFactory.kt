@@ -14,7 +14,6 @@ object DatabaseFactory {
                 password = config.password
                 maximumPoolSize = config.maxPoolSize
                 minimumIdle = minOf(2, config.maxPoolSize)
-                isAutoCommit = false
                 poolName = "namma-ooru-food-db"
                 connectionTimeout = 10_000
                 validationTimeout = 5_000
@@ -25,14 +24,13 @@ object DatabaseFactory {
         )
 
     fun migrate(config: DatabaseConfig) {
-        val flyway = Flyway.configure()
+        Flyway.configure()
             .dataSource(config.url, config.user, config.password)
             .locations("classpath:db/migration")
             .cleanDisabled(true)
             .baselineOnMigrate(true)
             .load()
-        flyway.repair()
-        flyway.migrate()
+            .migrate()
     }
 
     fun validateConnection(dataSource: HikariDataSource) {

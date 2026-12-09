@@ -7,7 +7,7 @@ Kotlin Multiplatform (Compose Multiplatform) clients plus a Spring Boot + MySQL 
 
 | Module | Purpose |
 |---|---|
-| `server` | Spring Boot API, MySQL (Flyway migrations, Exposed transactions, HikariCP), JWT + rotating refresh tokens |
+| `server` | Spring Boot API, MySQL (Flyway, Spring Data JPA, HikariCP), JWT + rotating refresh tokens |
 | `app/shared` | Shared Compose UI: login, Customer app, Hotel Owner app, Admin dashboard (chosen by the user's role) |
 | `app/androidApp`, `app/iosApp`, `app/desktopApp`, `app/webApp` | Platform entry points calling `App()` |
 | `telegramMiniApp` | Separate Kobweb customer Mini App; connects to the backend API |
@@ -28,8 +28,9 @@ Use a dedicated disposable test database, never a development or production data
 
 * `APP_ENV` is **required**. Set `DB_USER` and `DB_PASSWORD` in every environment; there are no database credential defaults. Only `local` and `test` enable development defaults (JWT secret, seeded accounts
   `admin`/`owner`/`customer`); any other value is treated as production and requires every variable in `.env.example`.
-* Startup validates/applies the single Flyway schema migration before creating the HikariCP pool. Flyway remains the only schema manager;
-  Exposed maps the existing tables and manages transactions. Existing non-user repositories retain their SQL inside those transactions.
+* Spring Boot manages the HikariCP datasource, applies Flyway migrations before initializing JPA, and manages database transactions.
+  Spring Data JPA entities and repositories map the existing schema; focused native JPA queries retain row-locking,
+  outbox-claiming, and reporting semantics. Hibernate schema creation/update is disabled; Flyway remains the sole schema manager.
   Tables with both `created_at` and `updated_at` columns use `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)`
   for `created_at` and `DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)` for `updated_at`.
 * ImageKit configuration is required at startup: set `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, and

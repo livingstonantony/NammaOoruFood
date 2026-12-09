@@ -1,159 +1,172 @@
 package dev.livin.nammaoorufood.hotel
 
-import dev.livin.nammaoorufood.database.FoodItemsTable
-import dev.livin.nammaoorufood.database.HotelOperatingHoursTable
-import dev.livin.nammaoorufood.database.HotelsTable
-import dev.livin.nammaoorufood.database.MenuCategoriesTable
-import org.jetbrains.exposed.sql.Op
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.like
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.or
-import org.jetbrains.exposed.sql.batchInsert
-import org.jetbrains.exposed.sql.deleteWhere
-import org.jetbrains.exposed.sql.insert
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.update
-import org.jetbrains.exposed.sql.SortOrder
-import org.jetbrains.exposed.sql.ResultRow
+import dev.livin.nammaoorufood.database.FoodItemEntity
+import dev.livin.nammaoorufood.database.FoodItemJpaRepository
+import dev.livin.nammaoorufood.database.HotelEntity
+import dev.livin.nammaoorufood.database.HotelJpaRepository
+import dev.livin.nammaoorufood.database.HotelOperatingHourEntity
+import dev.livin.nammaoorufood.database.HotelOperatingHourJpaRepository
+import dev.livin.nammaoorufood.database.MenuCategoryEntity
+import dev.livin.nammaoorufood.database.MenuCategoryJpaRepository
+import jakarta.persistence.EntityManager
 import java.math.BigDecimal
-import java.sql.Connection
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
+import org.springframework.stereotype.Repository
 
 interface HotelRepository {
-    fun create(conn: Connection, ownerId: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?): Hotel
-    fun update(conn: Connection, id: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?)
-    fun findById(conn: Connection, id: Long): Hotel?
-    fun search(conn: Connection, query: String?, approvedOnly: Boolean, ownerId: Long?): List<Hotel>
-    fun setApproval(conn: Connection, id: Long, status: ApprovalStatus)
-    fun setAcceptingOrders(conn: Connection, id: Long, accepting: Boolean)
-    fun hoursFor(conn: Connection, hotelIds: Collection<Long>): Map<Long, List<OperatingHour>>
-    fun replaceHours(conn: Connection, hotelId: Long, hours: List<OperatingHour>)
-    fun categories(conn: Connection, hotelId: Long): List<MenuCategory>
-    fun createCategory(conn: Connection, hotelId: Long, name: String, sortOrder: Int): MenuCategory
-    fun categoryBelongsToHotel(conn: Connection, categoryId: Long, hotelId: Long): Boolean
-    fun foodItems(conn: Connection, hotelId: Long): List<FoodItem>
-    fun findFoodItem(conn: Connection, hotelId: Long, itemId: Long): FoodItem?
-    fun createFoodItem(conn: Connection, hotelId: Long, categoryId: Long?, name: String, description: String?, price: BigDecimal, available: Boolean, quantityAvailable: Int? = null, imageUrl: String? = null): FoodItem
-    fun updateFoodItem(conn: Connection, hotelId: Long, itemId: Long, categoryId: Long?, name: String, description: String?, price: BigDecimal, available: Boolean, quantityAvailable: Int? = null, imageUrl: String? = null): Boolean
-    fun setItemAvailability(conn: Connection, hotelId: Long, itemId: Long, available: Boolean? = null, quantityAvailable: Int? = null, updateQuantity: Boolean = false): Boolean
-    fun decrementStock(conn: Connection, hotelId: Long, itemId: Long, amount: Int): Boolean
-    fun deleteFoodItem(conn: Connection, hotelId: Long, itemId: Long): Boolean
+    fun create(entityManager: EntityManager, ownerId: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?): Hotel
+    fun update(entityManager: EntityManager, id: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?)
+    fun findById(entityManager: EntityManager, id: Long): Hotel?
+    fun search(entityManager: EntityManager, query: String?, approvedOnly: Boolean, ownerId: Long?): List<Hotel>
+    fun setApproval(entityManager: EntityManager, id: Long, status: ApprovalStatus)
+    fun setAcceptingOrders(entityManager: EntityManager, id: Long, accepting: Boolean)
+    fun hoursFor(entityManager: EntityManager, hotelIds: Collection<Long>): Map<Long, List<OperatingHour>>
+    fun replaceHours(entityManager: EntityManager, hotelId: Long, hours: List<OperatingHour>)
+    fun categories(entityManager: EntityManager, hotelId: Long): List<MenuCategory>
+    fun createCategory(entityManager: EntityManager, hotelId: Long, name: String, sortOrder: Int): MenuCategory
+    fun categoryBelongsToHotel(entityManager: EntityManager, categoryId: Long, hotelId: Long): Boolean
+    fun foodItems(entityManager: EntityManager, hotelId: Long): List<FoodItem>
+    fun findFoodItem(entityManager: EntityManager, hotelId: Long, itemId: Long): FoodItem?
+    fun createFoodItem(entityManager: EntityManager, hotelId: Long, categoryId: Long?, name: String, description: String?, price: BigDecimal, available: Boolean, quantityAvailable: Int? = null, imageUrl: String? = null): FoodItem
+    fun updateFoodItem(entityManager: EntityManager, hotelId: Long, itemId: Long, categoryId: Long?, name: String, description: String?, price: BigDecimal, available: Boolean, quantityAvailable: Int? = null, imageUrl: String? = null): Boolean
+    fun setItemAvailability(entityManager: EntityManager, hotelId: Long, itemId: Long, available: Boolean? = null, quantityAvailable: Int? = null, updateQuantity: Boolean = false): Boolean
+    fun decrementStock(entityManager: EntityManager, hotelId: Long, itemId: Long, amount: Int): Boolean
+    fun deleteFoodItem(entityManager: EntityManager, hotelId: Long, itemId: Long): Boolean
 }
 
-class ExposedHotelRepository : HotelRepository {
-    override fun create(conn: Connection, ownerId: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?): Hotel {
-        val id = HotelsTable.insert {
-            it[HotelsTable.ownerId] = ownerId
-            it[HotelsTable.name] = name
-            it[HotelsTable.description] = description
-            it[HotelsTable.address] = address
-            it[HotelsTable.phone] = phone
-            it[HotelsTable.imageUrl] = imageUrl
-        }[HotelsTable.id]
-        return Hotel(id, ownerId, name, description, address, phone, ApprovalStatus.PENDING, false, imageUrl)
-    }
-
-    override fun update(conn: Connection, id: Long, name: String, description: String?, address: String, phone: String?, imageUrl: String?) {
-        HotelsTable.update({ HotelsTable.id eq id }) {
-            it[HotelsTable.name] = name
-            it[HotelsTable.description] = description
-            it[HotelsTable.address] = address
-            it[HotelsTable.phone] = phone
-            it[HotelsTable.imageUrl] = imageUrl
+@Repository
+class JpaHotelRepository(
+    private val hotels: HotelJpaRepository,
+    private val hours: HotelOperatingHourJpaRepository,
+    private val categories: MenuCategoryJpaRepository,
+    private val foodItems: FoodItemJpaRepository,
+) : HotelRepository {
+    override fun create(
+        entityManager: EntityManager,
+        ownerId: Long,
+        name: String,
+        description: String?,
+        address: String,
+        phone: String?,
+        imageUrl: String?,
+    ): Hotel {
+        val entity = HotelEntity().apply {
+            this.ownerId = ownerId
+            this.name = name
+            this.description = description
+            this.address = address
+            this.phone = phone
+            this.imageUrl = imageUrl
         }
+        return hotels.saveAndFlush(entity).toHotel()
     }
 
-    override fun findById(conn: Connection, id: Long): Hotel? =
-        HotelsTable.selectAll().where { HotelsTable.id eq id }.limit(1).singleOrNull()?.toHotel()
+    override fun update(
+        entityManager: EntityManager,
+        id: Long,
+        name: String,
+        description: String?,
+        address: String,
+        phone: String?,
+        imageUrl: String?,
+    ) {
+        val entity = hotels.findById(id).orElseThrow()
+        entity.name = name
+        entity.description = description
+        entity.address = address
+        entity.phone = phone
+        entity.imageUrl = imageUrl
+        entity.updatedAt = utcNow()
+    }
 
-    override fun search(conn: Connection, query: String?, approvedOnly: Boolean, ownerId: Long?): List<Hotel> {
-        val conditions = buildList<Op<Boolean>> {
-            if (approvedOnly) add(HotelsTable.approvalStatus eq ApprovalStatus.APPROVED)
-            if (ownerId != null) add(HotelsTable.ownerId eq ownerId)
+    override fun findById(entityManager: EntityManager, id: Long): Hotel? =
+        hotels.findById(id).orElse(null)?.toHotel()
+
+    override fun search(entityManager: EntityManager, query: String?, approvedOnly: Boolean, ownerId: Long?): List<Hotel> {
+        val criteria = entityManager.criteriaBuilder
+        val selection = criteria.createQuery(HotelEntity::class.java)
+        val root = selection.from(HotelEntity::class.java)
+        val predicates = buildList {
+            if (approvedOnly) add(criteria.equal(root.get<ApprovalStatus>("approvalStatus"), ApprovalStatus.APPROVED))
+            if (ownerId != null) add(criteria.equal(root.get<Long>("ownerId"), ownerId))
             if (!query.isNullOrBlank()) {
                 val escaped = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                val pattern = "%$escaped%"
-                add((HotelsTable.name like pattern) or (HotelsTable.address like pattern))
-            }
-        }
-        val queryRows = HotelsTable.selectAll().apply {
-            if (conditions.isNotEmpty()) where { conditions.reduce { left, right -> left and right } }
-        }
-        return queryRows.orderBy(HotelsTable.name to SortOrder.ASC).map { it.toHotel() }
-    }
-
-    override fun setApproval(conn: Connection, id: Long, status: ApprovalStatus) {
-        HotelsTable.update({ HotelsTable.id eq id }) {
-            it[approvalStatus] = status
-            if (status != ApprovalStatus.APPROVED) it[acceptingOrders] = false
-        }
-    }
-
-    override fun setAcceptingOrders(conn: Connection, id: Long, accepting: Boolean) {
-        HotelsTable.update({ HotelsTable.id eq id }) { it[acceptingOrders] = accepting }
-    }
-
-    override fun hoursFor(conn: Connection, hotelIds: Collection<Long>): Map<Long, List<OperatingHour>> {
-        if (hotelIds.isEmpty()) return emptyMap()
-        return HotelOperatingHoursTable.selectAll()
-            .where { HotelOperatingHoursTable.hotelId inList hotelIds }
-            .orderBy(HotelOperatingHoursTable.dayOfWeek to SortOrder.ASC)
-            .map { row ->
-                row[HotelOperatingHoursTable.hotelId] to OperatingHour(
-                    row[HotelOperatingHoursTable.dayOfWeek].toInt(),
-                    row[HotelOperatingHoursTable.opensAt],
-                    row[HotelOperatingHoursTable.closesAt],
+                val pattern = "%${escaped.lowercase()}%"
+                add(
+                    criteria.or(
+                        criteria.like(criteria.lower(root.get("name")), pattern, '\\'),
+                        criteria.like(criteria.lower(root.get("address")), pattern, '\\'),
+                    ),
                 )
             }
+        }
+        selection.select(root).where(*predicates.toTypedArray())
+            .orderBy(criteria.asc(root.get<String>("name")))
+        return entityManager.createQuery(selection).resultList.map { it.toHotel() }
+    }
+
+    override fun setApproval(entityManager: EntityManager, id: Long, status: ApprovalStatus) {
+        val entity = hotels.findById(id).orElseThrow()
+        entity.approvalStatus = status
+        if (status != ApprovalStatus.APPROVED) entity.acceptingOrders = false
+        entity.updatedAt = utcNow()
+    }
+
+    override fun setAcceptingOrders(entityManager: EntityManager, id: Long, accepting: Boolean) {
+        val entity = hotels.findById(id).orElseThrow()
+        entity.acceptingOrders = accepting
+        entity.updatedAt = utcNow()
+    }
+
+    override fun hoursFor(entityManager: EntityManager, hotelIds: Collection<Long>): Map<Long, List<OperatingHour>> {
+        if (hotelIds.isEmpty()) return emptyMap()
+        return hours.findAllByHotelIdInOrderByDayOfWeekAsc(hotelIds)
+            .map { it.hotelId to OperatingHour(it.dayOfWeek, it.opensAt, it.closesAt) }
             .groupBy({ it.first }, { it.second })
     }
 
-    override fun replaceHours(conn: Connection, hotelId: Long, hours: List<OperatingHour>) {
-        HotelOperatingHoursTable.deleteWhere { HotelOperatingHoursTable.hotelId eq hotelId }
-        HotelOperatingHoursTable.batchInsert(hours) { hour ->
-            this[HotelOperatingHoursTable.hotelId] = hotelId
-            this[HotelOperatingHoursTable.dayOfWeek] = hour.dayOfWeek.toByte()
-            this[HotelOperatingHoursTable.opensAt] = hour.opensAt
-            this[HotelOperatingHoursTable.closesAt] = hour.closesAt
-        }
-    }
-
-    override fun categories(conn: Connection, hotelId: Long): List<MenuCategory> =
-        MenuCategoriesTable.selectAll()
-            .where { MenuCategoriesTable.hotelId eq hotelId }
-            .orderBy(MenuCategoriesTable.sortOrder to SortOrder.ASC, MenuCategoriesTable.name to SortOrder.ASC)
-            .map {
-                MenuCategory(it[MenuCategoriesTable.id], it[MenuCategoriesTable.hotelId], it[MenuCategoriesTable.name], it[MenuCategoriesTable.sortOrder])
+    override fun replaceHours(entityManager: EntityManager, hotelId: Long, hours: List<OperatingHour>) {
+        this.hours.deleteAllByHotelId(hotelId)
+        this.hours.flush()
+        this.hours.saveAll(hours.map { hour ->
+            HotelOperatingHourEntity().apply {
+                this.hotelId = hotelId
+                dayOfWeek = hour.dayOfWeek
+                opensAt = hour.opensAt
+                closesAt = hour.closesAt
             }
-
-    override fun createCategory(conn: Connection, hotelId: Long, name: String, sortOrder: Int): MenuCategory {
-        val id = MenuCategoriesTable.insert {
-            it[MenuCategoriesTable.hotelId] = hotelId
-            it[MenuCategoriesTable.name] = name
-            it[MenuCategoriesTable.sortOrder] = sortOrder
-        }[MenuCategoriesTable.id]
-        return MenuCategory(id, hotelId, name, sortOrder)
+        })
     }
 
-    override fun categoryBelongsToHotel(conn: Connection, categoryId: Long, hotelId: Long): Boolean =
-        MenuCategoriesTable.selectAll().where {
-            (MenuCategoriesTable.id eq categoryId) and (MenuCategoriesTable.hotelId eq hotelId)
-        }.limit(1).singleOrNull() != null
+    override fun categories(entityManager: EntityManager, hotelId: Long): List<MenuCategory> =
+        categories.findAllByHotelIdOrderBySortOrderAscNameAsc(hotelId).map {
+            MenuCategory(requireNotNull(it.id), it.hotelId, it.name, it.sortOrder)
+        }
 
-    override fun foodItems(conn: Connection, hotelId: Long): List<FoodItem> =
-        FoodItemsTable.selectAll().where { FoodItemsTable.hotelId eq hotelId }
-            .orderBy(FoodItemsTable.name to SortOrder.ASC)
-            .map { it.toFoodItem() }
+    override fun createCategory(entityManager: EntityManager, hotelId: Long, name: String, sortOrder: Int): MenuCategory {
+        val entity = categories.saveAndFlush(
+            MenuCategoryEntity().apply {
+                this.hotelId = hotelId
+                this.name = name
+                this.sortOrder = sortOrder
+            },
+        )
+        return MenuCategory(requireNotNull(entity.id), entity.hotelId, entity.name, entity.sortOrder)
+    }
 
-    override fun findFoodItem(conn: Connection, hotelId: Long, itemId: Long): FoodItem? =
-        FoodItemsTable.selectAll().where {
-            (FoodItemsTable.id eq itemId) and (FoodItemsTable.hotelId eq hotelId)
-        }.limit(1).singleOrNull()?.toFoodItem()
+    override fun categoryBelongsToHotel(entityManager: EntityManager, categoryId: Long, hotelId: Long): Boolean =
+        categories.existsByIdAndHotelId(categoryId, hotelId)
+
+    override fun foodItems(entityManager: EntityManager, hotelId: Long): List<FoodItem> =
+        foodItems.findAllByHotelIdOrderByNameAsc(hotelId).map { it.toFoodItem() }
+
+    override fun findFoodItem(entityManager: EntityManager, hotelId: Long, itemId: Long): FoodItem? =
+        foodItems.findByIdAndHotelId(itemId, hotelId)?.toFoodItem()
 
     override fun createFoodItem(
-        conn: Connection,
+        entityManager: EntityManager,
         hotelId: Long,
         categoryId: Long?,
         name: String,
@@ -163,21 +176,23 @@ class ExposedHotelRepository : HotelRepository {
         quantityAvailable: Int?,
         imageUrl: String?,
     ): FoodItem {
-        val id = FoodItemsTable.insert {
-            it[FoodItemsTable.hotelId] = hotelId
-            it[FoodItemsTable.categoryId] = categoryId
-            it[FoodItemsTable.name] = name
-            it[FoodItemsTable.description] = description
-            it[FoodItemsTable.price] = price
-            it[FoodItemsTable.available] = available
-            it[FoodItemsTable.quantityAvailable] = quantityAvailable
-            it[FoodItemsTable.imageUrl] = imageUrl
-        }[FoodItemsTable.id]
-        return FoodItem(id, hotelId, categoryId, name, description, price, available, quantityAvailable, imageUrl)
+        val entity = foodItems.saveAndFlush(
+            FoodItemEntity().apply {
+                this.hotelId = hotelId
+                this.categoryId = categoryId
+                this.name = name
+                this.description = description
+                this.price = price
+                this.available = available
+                this.quantityAvailable = quantityAvailable
+                this.imageUrl = imageUrl
+            },
+        )
+        return entity.toFoodItem()
     }
 
     override fun updateFoodItem(
-        conn: Connection,
+        entityManager: EntityManager,
         hotelId: Long,
         itemId: Long,
         categoryId: Long?,
@@ -187,77 +202,75 @@ class ExposedHotelRepository : HotelRepository {
         available: Boolean,
         quantityAvailable: Int?,
         imageUrl: String?,
-    ): Boolean = FoodItemsTable.update({
-        (FoodItemsTable.id eq itemId) and (FoodItemsTable.hotelId eq hotelId)
-    }) {
-        it[FoodItemsTable.categoryId] = categoryId
-        it[FoodItemsTable.name] = name
-        it[FoodItemsTable.description] = description
-        it[FoodItemsTable.price] = price
-        it[FoodItemsTable.available] = available
-        it[FoodItemsTable.quantityAvailable] = quantityAvailable
-        it[FoodItemsTable.imageUrl] = imageUrl
-    } == 1
-
-    override fun setItemAvailability(conn: Connection, hotelId: Long, itemId: Long, available: Boolean?, quantityAvailable: Int?, updateQuantity: Boolean): Boolean =
-        FoodItemsTable.update({
-            (FoodItemsTable.id eq itemId) and (FoodItemsTable.hotelId eq hotelId)
-        }) { row ->
-            if (available != null) row[FoodItemsTable.available] = available
-            if (updateQuantity) {
-                row[FoodItemsTable.quantityAvailable] = quantityAvailable
-                if (quantityAvailable != null && quantityAvailable > 0 && available == null) {
-                    row[FoodItemsTable.available] = true
-                }
-            } else if (quantityAvailable != null) {
-                row[FoodItemsTable.quantityAvailable] = quantityAvailable
-                if (quantityAvailable > 0 && available == null) {
-                    row[FoodItemsTable.available] = true
-                }
-            }
-        } == 1
-
-    override fun decrementStock(conn: Connection, hotelId: Long, itemId: Long, amount: Int): Boolean {
-        val item = findFoodItem(conn, hotelId, itemId) ?: return false
-        val current = item.quantityAvailable ?: return true // Unlimited stock
-        val updated = (current - amount).coerceAtLeast(0)
-        val isNowAvailable = updated > 0
-        return FoodItemsTable.update({
-            (FoodItemsTable.id eq itemId) and (FoodItemsTable.hotelId eq hotelId)
-        }) {
-            it[FoodItemsTable.quantityAvailable] = updated
-            if (!isNowAvailable) {
-                it[FoodItemsTable.available] = false
-            }
-        } == 1
+    ): Boolean {
+        val item = foodItems.findByIdAndHotelId(itemId, hotelId) ?: return false
+        item.categoryId = categoryId
+        item.name = name
+        item.description = description
+        item.price = price
+        item.available = available
+        item.quantityAvailable = quantityAvailable
+        item.imageUrl = imageUrl
+        item.updatedAt = utcNow()
+        return true
     }
 
-    override fun deleteFoodItem(conn: Connection, hotelId: Long, itemId: Long): Boolean =
-        FoodItemsTable.deleteWhere {
-            (FoodItemsTable.id eq itemId) and (FoodItemsTable.hotelId eq hotelId)
-        } == 1
+    override fun setItemAvailability(
+        entityManager: EntityManager,
+        hotelId: Long,
+        itemId: Long,
+        available: Boolean?,
+        quantityAvailable: Int?,
+        updateQuantity: Boolean,
+    ): Boolean {
+        val item = foodItems.findByIdAndHotelId(itemId, hotelId) ?: return false
+        if (available != null) item.available = available
+        if (updateQuantity || quantityAvailable != null) {
+            item.quantityAvailable = quantityAvailable
+            if (quantityAvailable != null && quantityAvailable > 0 && available == null) item.available = true
+        }
+        item.updatedAt = utcNow()
+        return true
+    }
 
-    private fun ResultRow.toHotel() = Hotel(
-        this[HotelsTable.id],
-        this[HotelsTable.ownerId],
-        this[HotelsTable.name],
-        this[HotelsTable.description],
-        this[HotelsTable.address],
-        this[HotelsTable.phone],
-        this[HotelsTable.approvalStatus],
-        this[HotelsTable.acceptingOrders],
-        this[HotelsTable.imageUrl],
+    override fun decrementStock(entityManager: EntityManager, hotelId: Long, itemId: Long, amount: Int): Boolean {
+        val item = foodItems.findByIdAndHotelId(itemId, hotelId) ?: return false
+        val current = item.quantityAvailable ?: return true
+        item.quantityAvailable = (current - amount).coerceAtLeast(0)
+        if (item.quantityAvailable == 0) item.available = false
+        item.updatedAt = utcNow()
+        return true
+    }
+
+    override fun deleteFoodItem(entityManager: EntityManager, hotelId: Long, itemId: Long): Boolean {
+        val item = foodItems.findByIdAndHotelId(itemId, hotelId) ?: return false
+        foodItems.delete(item)
+        return true
+    }
+
+    private fun HotelEntity.toHotel() = Hotel(
+        requireNotNull(id),
+        ownerId,
+        name,
+        description,
+        address,
+        phone,
+        approvalStatus,
+        acceptingOrders,
+        imageUrl,
     )
 
-    private fun ResultRow.toFoodItem() = FoodItem(
-        this[FoodItemsTable.id],
-        this[FoodItemsTable.hotelId],
-        this[FoodItemsTable.categoryId],
-        this[FoodItemsTable.name],
-        this[FoodItemsTable.description],
-        this[FoodItemsTable.price],
-        this[FoodItemsTable.available],
-        this[FoodItemsTable.quantityAvailable],
-        this[FoodItemsTable.imageUrl],
+    private fun FoodItemEntity.toFoodItem() = FoodItem(
+        requireNotNull(id),
+        hotelId,
+        categoryId,
+        name,
+        description,
+        price,
+        available,
+        quantityAvailable,
+        imageUrl,
     )
+
+    private fun utcNow() = LocalDateTime.now(ZoneOffset.UTC)
 }

@@ -11,6 +11,7 @@ import dev.livin.nammaoorufood.plugins.NotFoundException
 import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
 import dev.livin.nammaoorufood.user.UserRepository
+import jakarta.persistence.EntityManager
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant

@@ -3,27 +3,26 @@ package dev.livin.nammaoorufood.telegram
 import dev.livin.nammaoorufood.hotel.BUSINESS_ZONE
 import dev.livin.nammaoorufood.order.Order
 import dev.livin.nammaoorufood.order.OrderStatus
+import dev.livin.nammaoorufood.database.TelegramOutboxEntity
+import jakarta.persistence.EntityManager
 import java.math.BigDecimal
-import java.sql.Connection
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object TelegramOutbox {
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
 
-    fun orderChanged(conn: Connection, order: Order) {
+    fun orderChanged(entityManager: EntityManager, order: Order) {
         val text = orderMessage(order)
-        conn.prepareStatement(
+        entityManager.createNativeQuery(
             """INSERT INTO telegram_outbox (user_id, order_id, order_status, message)
-               SELECT ?, ?, ?, ? FROM telegram_identities WHERE user_id = ?""",
-        ).use {
-            it.setLong(1, order.customerId)
-            it.setLong(2, order.id)
-            it.setString(3, order.status.name)
-            it.setString(4, text)
-            it.setLong(5, order.customerId)
-            it.executeUpdate()
-        }
+               SELECT :userId, :orderId, :status, :message FROM telegram_identities WHERE user_id = :identityUserId""",
+        ).setParameter("userId", order.customerId)
+            .setParameter("orderId", order.id)
+            .setParameter("status", order.status.name)
+            .setParameter("message", text)
+            .setParameter("identityUserId", order.customerId)
+            .executeUpdate()
     }
 
     internal fun orderMessage(order: Order, html: Boolean = true): String {
@@ -107,20 +106,21 @@ object TelegramOutbox {
             bold("Powered by Namma Ooru Food", html)
     }
 
-    fun reply(conn: Connection, userId: Long, updateId: Long, text: String, openMiniApp: Boolean = false) {
-        replies(conn, userId, updateId, listOf(text), openMiniApp)
+    fun reply(entityManager: EntityManager, userId: Long, updateId: Long, text: String, openMiniApp: Boolean = false) {
+        replies(entityManager, userId, updateId, listOf(text), openMiniApp)
     }
 
-    fun replies(conn: Connection, userId: Long, updateId: Long, messages: List<String>, openMiniApp: Boolean = false) {
+    fun replies(entityManager: EntityManager, userId: Long, updateId: Long, messages: List<String>, openMiniApp: Boolean = false) {
         require(messages.isNotEmpty()) { "At least one Telegram reply is required" }
         messages.forEachIndexed { index, text ->
-            conn.prepareStatement("INSERT INTO telegram_outbox (user_id, update_id, message, open_mini_app) VALUES (?, ?, ?, ?)").use {
-                it.setLong(1, userId)
-                if (index == 0) it.setLong(2, updateId) else it.setNull(2, java.sql.Types.BIGINT)
-                it.setString(3, text)
-                it.setBoolean(4, openMiniApp && index == 0)
-                it.executeUpdate()
-            }
+            entityManager.persist(
+                TelegramOutboxEntity().apply {
+                    this.userId = userId
+                    this.updateId = updateId.takeIf { index == 0 }
+                    message = text
+                    this.openMiniApp = openMiniApp && index == 0
+                },
+            )
         }
     }
 

@@ -40,7 +40,7 @@ transaction semantics before reusing them.
 | Startup and wiring | [`Application.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/Application.kt) | Config, database startup/shutdown, service graph, workers, CORS, WebSockets, routes, health, conditional Swagger |
 | Environment config | [`AppConfig.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/config/AppConfig.kt), [`application.properties`](server/src/main/resources/application.properties) | Fail-closed environment rules, secrets, database, Telegram, Firebase, CORS, ImageKit |
 | HTTP serialization/errors | [`ErrorHandling.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/plugins/ErrorHandling.kt) | JSON behavior and stable API error envelope |
-| Database | [`DatabaseFactory.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/DatabaseFactory.kt), [`Database.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/Database.kt), [`SchemaTables.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/SchemaTables.kt) | Flyway, HikariCP, UTC timestamps, Exposed mappings and transactions |
+| Database | [`DatabaseFactory.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/DatabaseFactory.kt), [`Database.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/Database.kt), [`JpaEntities.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/JpaEntities.kt), [`JpaRepositories.kt`](server/src/main/kotlin/dev/livin/nammaoorufood/database/JpaRepositories.kt) | Flyway, Spring-managed HikariCP/JPA transactions, UTC timestamps and Spring Data repositories |
 | Authentication | [`auth/`](server/src/main/kotlin/dev/livin/nammaoorufood/auth) and [`user/`](server/src/main/kotlin/dev/livin/nammaoorufood/user) | Registration, login, JWT, refresh sessions, roles, seeding |
 | Hotels and menu | [`hotel/`](server/src/main/kotlin/dev/livin/nammaoorufood/hotel) | Approval, ownership, hours, listings, menu and stock |
 | Orders | [`order/`](server/src/main/kotlin/dev/livin/nammaoorufood/order) | Pricing, idempotency, inventory, state machine, owner reports |
@@ -65,10 +65,11 @@ Spring Boot startup is managed by `NammaOoruFoodApplication` and
    Supported Firebase and Telegram values may also come from the root `.env`;
    process environment values take precedence.
 2. Resolve the required ImageKit settings.
-3. Run Flyway migration before creating the Hikari pool, then validate the
-   connection. Startup fails if migration or connection validation fails.
-4. Create the Exposed database wrapper, repositories, services, and optional
-   Firebase/Telegram integrations as Spring beans.
+3. Spring Boot creates the Hikari datasource, applies Flyway migrations, and
+   initializes the JPA entity manager. Hibernate schema creation/update is
+   disabled, so Flyway remains the only schema manager.
+4. Create Spring Data repositories, service beans, and optional
+   Firebase/Telegram integrations.
 5. The application runner seeds eligible accounts and starts the six-hour
    retention loop and, when enabled, Telegram polling and outbox workers.
 6. Spring MVC controllers, security filters, CORS, WebSockets, JSON
@@ -421,40 +422,30 @@ notifications, Telegram bot state/outbox, and owner/customer push tokens.
 Preserve enum values, foreign keys, uniqueness, indexes, nullability, check
 constraints, defaults, and `DECIMAL(10,2)` money columns.
 
-All `DATETIME(3)` values are UTC by convention. The Hikari connection sets
-session timezone to UTC and repeatable-read isolation. `SchemaTables.kt` maps
-many tables through Exposed, while Telegram and retention operations also use
-raw SQL. Verify mappings and raw SQL against the migration; do not assume every
-table is represented by an Exposed `Table`.
+All `DATETIME(3)` values are UTC by convention. The Spring-managed Hikari
+datasource sets the MySQL session timezone to UTC and retains repeatable-read
+isolation. Every table in V1 is mapped by a JPA entity. Repository CRUD uses
+Spring Data JPA; native JPA queries are limited to operations needing MySQL
+specific behavior, including the Telegram outbox lease/`SKIP LOCKED` claim,
+notification upsert, and aggregate reports.
 
-Flyway is the only schema manager. Current startup uses classpath migrations,
-`cleanDisabled(true)`, `baselineOnMigrate(true)`, `repair()`, then `migrate()`.
-Do not reset, drop, or recreate production data during framework migration.
-Do not edit applied migrations as a shortcut. Make any required schema
-adjustment in a new Flyway migration and test it against a disposable MySQL
-database.
+Flyway is the only schema manager. Spring Boot applies classpath migrations
+before initializing JPA; `spring.jpa.hibernate.ddl-auto=none` disables
+Hibernate schema changes. `baseline-on-migrate` remains enabled for compatible
+existing installations, and normal startup does not run Flyway `repair`.
+Do not reset, drop, or recreate production data. Do not edit applied migrations
+as a shortcut; any required schema adjustment must be a new Flyway migration
+tested against a uniquely named disposable MySQL database.
 
-### Transaction integration is a migration decision
-
-The current `Database.transaction` runs Exposed's suspended transaction on
-`Dispatchers.IO` and exposes its JDBC connection to raw SQL operations. Many
-repository methods accept a `Connection` for this shared transaction boundary.
-Spring's `@Transactional` does not automatically make arbitrary Exposed
-operations participate in the same transaction.
-
-Before porting, decide and document one transaction strategy:
-
-1. Keep Exposed and explicitly integrate its transaction manager/connection
-   handling with the Spring-managed datasource; or
-2. Replace repository persistence with Spring JDBC/JdbcClient/JPA and port the
-   SQL/locking behavior.
-
-Whichever strategy is selected, keep order insertion + item snapshots + stock
-decrement + Telegram outbox atomic; status update + notification + outbox
-atomic; refresh rotation atomic; customer deactivation + session revocation
-atomic; and Telegram update + offset + reply atomic. Keep row locks for status
-transitions, refresh rotation, and outbox claims. Ensure exceptions trigger
-rollback and do not send irreversible external notifications before commit.
+Application service operations run through Spring's `TransactionTemplate` and
+the JPA transaction manager. Repositories share the transaction-bound
+`EntityManager`. Preserve these atomic units: order + item snapshots + stock
+decrement + Telegram outbox; status update + notification + outbox; refresh
+rotation; customer deactivation + session revocation; and Telegram update +
+offset + replies. Order status and refresh-session reads use pessimistic row
+locks. Telegram outbox delivery retains its lease token, expiry, retry policy,
+per-user order, and `FOR UPDATE SKIP LOCKED` claim. External push calls happen
+after the database transaction has completed.
 
 ## 7. Spring Boot mapping checklist
 
@@ -478,47 +469,19 @@ Do not replace an existing behavior with a superficially similar Spring default.
 For example, Spring's default error JSON, Jackson null/default handling, session
 creation, method authorization, CORS policy, and scheduling semantics may differ.
 
-## 8. Migration sequence
+## 8. Migration completion and deployment
 
-Perform these steps when implementation is explicitly started; they are not
-being performed as part of this documentation task.
+The backend uses Spring Boot for MVC, security and WebSockets, and Spring Data
+JPA for all persistence paths: auth, hotels/menu, orders/admin, notifications,
+push tokens, Telegram identities/state/outbox, and retention. Flyway V1 is
+unchanged. Existing routes, DTOs, status codes, and business rules remain the
+compatibility baseline.
 
-1. **Freeze the baseline.** Run server tests against a dedicated disposable
-   MySQL test database; record the current API responses, migrations, runtime
-   environment, and build/deploy commands. Never use development or production
-   databases for destructive tests.
-2. **Choose module and persistence strategy.** Decide whether Spring replaces
-   Ktor inside `:server`, or is introduced as a parallel module during
-   cutover. Resolve transaction integration before porting service/repository
-   code.
-3. **Port startup/configuration.** Bind and validate all variables, preserve
-   fail-closed production behavior, configure Hikari/Flyway, define lifecycle
-   and health/readiness semantics, and keep secret sources outside clients.
-4. **Port serialization and error handling.** Implement response/error DTOs,
-   null/default/unknown-field policy, and stable HTTP status codes. Add focused
-   converter and exception tests.
-5. **Port security before protected APIs.** Implement JWT verification,
-   server-side session activity checks, role/ownership policies, public-route
-   exceptions, CORS, and rate limiting. Test revoked tokens and account
-   deactivation, not only valid login.
-6. **Port domain services and routes.** Keep current service rules and DTOs;
-   migrate auth, hotels/menu, orders, notifications, admin, push, and ImageKit.
-   Keep database authority for role, ownership, price, inventory, and order
-   transitions.
-7. **Port stateful integrations.** Add WebSockets, Firebase, Telegram login,
-   bot polling/outbox and retention. Use idempotent/transactional writes and
-   never run duplicate pollers.
-8. **Port OpenAPI and integration tests.** Update the hand-maintained
-   `documentation.yaml` for route changes only; otherwise confirm it still
-   matches actual responses. Run all existing behavioral tests against Spring.
-9. **Update packaging/deployment.** Update [`server/build.gradle.kts`](server/build.gradle.kts),
-   root Gradle plugin/dependency catalog as needed, [`Dockerfile`](Dockerfile),
-   README commands, CI workflows, environment sample, health checks, and
-   deployment notes.
-10. **Cut over without schema reset.** Deploy against the existing compatible
-    MySQL schema, monitor errors and integrations, and keep a rollback path to
-    the previous server artifact. Do not run Ktor and Spring Telegram pollers
-    simultaneously for one bot.
+Before deploying, run server tests against a uniquely named disposable MySQL
+database. The suite truncates tables; never point `SERVER_TEST_DB_URL` at a
+development or production database. Also run `./gradlew :server:bootJar` and
+verify startup against a staging database with the existing schema. Do not
+run Ktor and Spring Telegram pollers concurrently for one bot during cutover.
 
 ## 9. Required parity and regression tests
 

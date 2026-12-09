@@ -17,9 +17,9 @@ import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
 import dev.livin.nammaoorufood.websocket.ServerEventBus
 import dev.livin.nammaoorufood.telegram.TelegramOutbox
+import jakarta.persistence.EntityManager
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -28,6 +28,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import org.springframework.dao.DataIntegrityViolationException
 
 class OrderService(
     private val db: Database,
@@ -92,7 +93,7 @@ class OrderService(
                 ServerEventBus.broadcast("ORDER_UPDATED", dto.id)
                 PlacedOrder(dto, hotel.ownerId, true)
             }
-        } catch (e: SQLIntegrityConstraintViolationException) {
+        } catch (e: DataIntegrityViolationException) {
             // A concurrent request with the same key won the race; return its order.
             val existing = idempotencyKey?.let { key -> db.transaction { orders.findByIdempotencyKey(it, p.userId, key) } } ?: throw e
             return existing.toDto() to false
@@ -143,7 +144,7 @@ class OrderService(
         return dto
     }
 
-    fun cancelCustomerOrder(conn: java.sql.Connection, customerId: Long, orderId: Long): OrderDto {
+    fun cancelCustomerOrder(conn: EntityManager, customerId: Long, orderId: Long): OrderDto {
         val order = orders.findByIdForUpdate(conn, orderId)?.takeIf { it.customerId == customerId }
             ?: throw NotFoundException("Order not found")
         if (!OrderStateMachine.canTransition(order.status, OrderStatus.CANCELLED)) {
@@ -189,7 +190,7 @@ class OrderService(
     }
 
     // Written in the same transaction as the status change, so a notification exists iff the status was persisted.
-    private fun notify(conn: java.sql.Connection, o: Order) {
+    private fun notify(conn: EntityManager, o: Order) {
         val (type, title, message) = when (o.status) {
             OrderStatus.ACCEPTED -> Triple(NotificationType.ORDER_ACCEPTED, "Order accepted", "${o.hotelName} accepted your order. Use order #${o.id} when you collect it.")
             OrderStatus.REJECTED -> Triple(NotificationType.ORDER_REJECTED, "Order rejected", "${o.hotelName} could not accept your order.")
@@ -208,10 +209,10 @@ class OrderService(
         }
     }
 
-    fun activeCustomerOrders(conn: java.sql.Connection, customerId: Long): List<OrderDto> =
+    fun activeCustomerOrders(conn: EntityManager, customerId: Long): List<OrderDto> =
         activeCustomerOrderDetails(conn, customerId).map { it.toDto() }
 
-    fun activeCustomerOrderDetails(conn: java.sql.Connection, customerId: Long): List<Order> =
+    fun activeCustomerOrderDetails(conn: EntityManager, customerId: Long): List<Order> =
         orders.listActiveForCustomer(conn, customerId)
 
     fun ownerOrders(p: UserPrincipal, hotelId: Long?, statuses: Set<OrderStatus>, page: Int, pageSize: Int): OrderPage {

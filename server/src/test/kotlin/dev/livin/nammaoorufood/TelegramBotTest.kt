@@ -3,12 +3,9 @@ package dev.livin.nammaoorufood
 import dev.livin.nammaoorufood.auth.*
 import dev.livin.nammaoorufood.config.AppConfig
 import dev.livin.nammaoorufood.database.Database
-import dev.livin.nammaoorufood.database.DatabaseFactory
 import dev.livin.nammaoorufood.hotel.*
-import dev.livin.nammaoorufood.notification.ExposedNotificationRepository
 import dev.livin.nammaoorufood.order.*
 import dev.livin.nammaoorufood.telegram.*
-import dev.livin.nammaoorufood.user.ExposedUserRepository
 import io.ktor.client.call.body
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -20,6 +17,7 @@ import org.slf4j.LoggerFactory
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Instant
+import org.springframework.context.ConfigurableApplicationContext
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.*
@@ -122,21 +120,22 @@ class TelegramBotTest {
             "TELEGRAM_BOT_POLLING_ENABLED" to "false",
             "TELEGRAM_BOT_TOKEN" to "123:test-token",
         ))
-        application { module(config, testImageKit()) }
+        lateinit var springContext: ConfigurableApplicationContext
+        application { module(config, testImageKit()) { springContext = it } }
         val http = createClient { install(ContentNegotiation) { json() } }
         http.get("/health")
-        val source = DatabaseFactory.createDataSource(config.database)
-        try {
-            val db = Database(source)
-            val users = ExposedUserRepository()
-            val auth = AuthService(db, users, ExposedSessionRepository(), PasswordHasher(), TokenService(config.auth))
-            val orders = OrderService(db, ExposedOrderRepository(), ExposedHotelRepository(), ExposedNotificationRepository())
+        val db = springContext.getBean(Database::class.java)
+        val auth = springContext.getBean(AuthService::class.java)
+        val orders = springContext.getBean(OrderService::class.java)
+        run {
             val fake = FakeTransport()
             val miniAppUrl = "https://miniapp.example.com"
             val bot = TelegramBot(db, auth, orders, fake, LoggerFactory.getLogger("TelegramBotTest"), miniAppUrl)
             val telegramId = System.currentTimeMillis()
             val chatId = telegramId
-            db.transaction { conn -> conn.createStatement().use { it.executeUpdate("UPDATE telegram_bot_state SET next_offset = NULL, last_update_at = NULL WHERE id = 1") } }
+            db.transaction { entityManager ->
+                entityManager.createNativeQuery("UPDATE telegram_bot_state SET next_offset = NULL, last_update_at = NULL WHERE id = 1").executeUpdate()
+            }
             fun update(id: Long, userId: Long, text: String) = TelegramUpdate(
                 id, TelegramMessage(TelegramSender(userId, "Ravi"), TelegramChat(userId, "private"), text),
             )
@@ -175,17 +174,16 @@ class TelegramBotTest {
                 http.send(HttpMethod.Post, "/orders", customer, PlaceOrderRequest(hotel.id, items)).body()
             val first = place(listOf(OrderLineRequest(item.id, 2), OrderLineRequest(secondItem.id, 1)))
             assertFailsWith<IllegalStateException> {
-                db.transaction { conn ->
-                    orders.cancelCustomerOrder(conn, telegramAccount.user.id, first.id)
+                db.transaction { entityManager ->
+                    orders.cancelCustomerOrder(entityManager, telegramAccount.user.id, first.id)
                     throw IllegalStateException("rollback test")
                 }
             }
             assertEquals(OrderStatus.PLACED, http.get("/orders/${first.id}") { bearerAuth(customer) }.body<OrderDto>().status)
-            val cancelledBeforeCommit = db.transaction { conn ->
-                conn.prepareStatement("SELECT COUNT(*) FROM telegram_outbox WHERE order_id = ? AND order_status = 'CANCELLED'").use {
-                    it.setLong(1, first.id)
-                    it.executeQuery().use { rs -> check(rs.next()); rs.getInt(1) }
-                }
+            val cancelledBeforeCommit = db.transaction { entityManager ->
+                (entityManager.createNativeQuery(
+                    "SELECT COUNT(*) FROM telegram_outbox WHERE order_id = :orderId AND order_status = 'CANCELLED'",
+                ).setParameter("orderId", first.id).singleResult as Number).toInt()
             }
             assertEquals(0, cancelledBeforeCommit)
             assertFalse(bot.deliverOnce(), "No messages should be sent before the customer starts the bot")
@@ -217,18 +215,16 @@ class TelegramBotTest {
 
             fake.fail = 429
             assertTrue(bot.deliverOnce())
-            val attempts = db.transaction { conn ->
-                conn.prepareStatement("SELECT attempts FROM telegram_outbox WHERE user_id = ? ORDER BY id LIMIT 1").use {
-                    it.setLong(1, telegramAccount.user.id)
-                    it.executeQuery().use { rs -> check(rs.next()); rs.getInt(1) }
-                }
+            val attempts = db.transaction { entityManager ->
+                (entityManager.createNativeQuery(
+                    "SELECT attempts FROM telegram_outbox WHERE user_id = :userId ORDER BY id LIMIT 1",
+                ).setParameter("userId", telegramAccount.user.id).singleResult as Number).toInt()
             }
             assertEquals(1, attempts)
-            db.transaction { conn ->
-                conn.prepareStatement("UPDATE telegram_outbox SET next_attempt_at = UTC_TIMESTAMP(3) WHERE user_id = ?").use {
-                    it.setLong(1, telegramAccount.user.id)
-                    it.executeUpdate()
-                }
+            db.transaction { entityManager ->
+                entityManager.createNativeQuery(
+                    "UPDATE telegram_outbox SET next_attempt_at = UTC_TIMESTAMP(3) WHERE user_id = :userId",
+                ).setParameter("userId", telegramAccount.user.id).executeUpdate()
             }
             fake.fail = null
             var count = 0
@@ -282,19 +278,16 @@ class TelegramBotTest {
             bot.process(update(telegramId + 5, telegramId, "/orders"))
             fake.fail = 403
             assertTrue(bot.deliverOnce())
-            val chatAfterBlock = db.transaction { conn ->
-                conn.prepareStatement("SELECT private_chat_id FROM telegram_identities WHERE telegram_user_id = ?").use {
-                    it.setLong(1, telegramId)
-                    it.executeQuery().use { rs -> check(rs.next()); rs.getLong(1); rs.wasNull() }
-                }
+            val chatAfterBlock = db.transaction { entityManager ->
+                (entityManager.createNativeQuery(
+                    "SELECT private_chat_id IS NULL FROM telegram_identities WHERE telegram_user_id = :telegramId",
+                ).setParameter("telegramId", telegramId).singleResult as Number).toInt() != 0
             }
             assertTrue(chatAfterBlock)
             fake.fail = null
             bot.process(update(telegramId + 6, telegramId, "/start"))
             assertTrue(bot.deliverOnce())
             assertEquals(2, fake.messages.count { it.first == chatId && it.second.startsWith("Welcome") })
-        } finally {
-            source.close()
         }
     }
 }

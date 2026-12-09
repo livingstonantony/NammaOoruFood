@@ -11,24 +11,20 @@ import com.google.firebase.messaging.Notification
 import dev.livin.nammaoorufood.auth.UserPrincipal
 import dev.livin.nammaoorufood.config.AppConfig
 import dev.livin.nammaoorufood.database.Database
-import dev.livin.nammaoorufood.database.OwnerPushTokensTable
+import dev.livin.nammaoorufood.database.OwnerPushTokenEntity
+import dev.livin.nammaoorufood.database.OwnerPushTokenJpaRepository
+import jakarta.persistence.EntityManager
 import dev.livin.nammaoorufood.plugins.ValidationException
 import dev.livin.nammaoorufood.user.Role
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
-import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.deleteWhere
-import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.upsert
 import org.slf4j.Logger
 import kotlinx.serialization.Serializable
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
-import java.sql.Connection
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import org.springframework.stereotype.Repository
 
 @Serializable
 data class OwnerPushTokenRequest(val token: String)
@@ -37,35 +33,34 @@ internal fun pushTokenHash(token: String): String =
     MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 
 interface OwnerPushTokenRepository {
-    fun register(conn: Connection, ownerId: Long, token: String)
-    fun tokensForOwner(conn: Connection, ownerId: Long): List<String>
-    fun remove(conn: Connection, ownerId: Long, tokens: Collection<String>)
+    fun register(entityManager: EntityManager, ownerId: Long, token: String)
+    fun tokensForOwner(entityManager: EntityManager, ownerId: Long): List<String>
+    fun remove(entityManager: EntityManager, ownerId: Long, tokens: Collection<String>)
 }
 
-class ExposedOwnerPushTokenRepository : OwnerPushTokenRepository {
-    override fun register(conn: Connection, ownerId: Long, token: String) {
+@Repository
+class JpaOwnerPushTokenRepository(private val tokenRepository: OwnerPushTokenJpaRepository) : OwnerPushTokenRepository {
+    override fun register(entityManager: EntityManager, ownerId: Long, token: String) {
         val now = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)
         val hash = pushTokenHash(token)
-        OwnerPushTokensTable.upsert {
-            it[OwnerPushTokensTable.tokenHash] = hash
-            it[OwnerPushTokensTable.ownerId] = ownerId
-            it[OwnerPushTokensTable.token] = token
-            it[createdAt] = now
-            it[updatedAt] = now
+        val entity = tokenRepository.findById(hash).orElseGet {
+            OwnerPushTokenEntity().apply { tokenHash = hash }
+        }.apply {
+            this.ownerId = ownerId
+            this.token = token
+            createdAt = now
+            updatedAt = now
         }
+        tokenRepository.save(entity)
     }
 
-    override fun tokensForOwner(conn: Connection, ownerId: Long): List<String> =
-        OwnerPushTokensTable.selectAll()
-            .where { OwnerPushTokensTable.ownerId eq ownerId }
-            .map { it[OwnerPushTokensTable.token] }
+    override fun tokensForOwner(entityManager: EntityManager, ownerId: Long): List<String> =
+        tokenRepository.findAllByOwnerId(ownerId).map { it.token }
 
-    override fun remove(conn: Connection, ownerId: Long, tokens: Collection<String>) {
-        val hashes = tokens.map(::pushTokenHash)
+    override fun remove(entityManager: EntityManager, ownerId: Long, tokens: Collection<String>) {
+        val hashes = tokens.map(::pushTokenHash).toSet()
         if (hashes.isEmpty()) return
-        OwnerPushTokensTable.deleteWhere {
-            (OwnerPushTokensTable.ownerId eq ownerId) and (OwnerPushTokensTable.tokenHash inList hashes)
-        }
+        tokenRepository.deleteAllByOwnerIdAndTokenHashIn(ownerId, hashes)
     }
 }
 
